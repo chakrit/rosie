@@ -660,6 +660,22 @@ fn an_app_mode_error_not_about_the_bundle_fails_check() {
     );
 }
 
+/// `docs/spec/app.md`: app modes are not available on Linux, so a bundle keeps the walk's
+/// verdict instead of the plan `rosie scan app` would make.
+#[test]
+fn on_linux_an_app_keeps_the_walks_verdict() {
+    let sandbox = Sandbox::new();
+    sandbox.fake.run_on_linux();
+    sandbox.fake.add_dir(format!("{CWD}/apps/Foo.app"));
+
+    let ran = check(&sandbox, &["apps/Foo.app"]);
+
+    let found = line_for(&ran, "~/src/apps/Foo.app");
+    assert_eq!(found.status, "skipped", "{}", ran.stdout);
+    assert!(found.reason.contains("bundle"), "{}", found.reason);
+    assert!(!found.reason.contains("Info.plist"), "{}", found.reason);
+}
+
 // one line per path, readable columns, exit status
 
 #[test]
@@ -760,18 +776,3 @@ fn planned_statuses(plan: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// `docs/spec/app.md`: app modes are not available on Linux, so a bundle keeps the walk's
-/// verdict instead of the plan `rosie scan app` would make.
-#[test]
-fn on_linux_an_app_keeps_the_walks_verdict() {
-    let sandbox = Sandbox::new();
-    sandbox.fake.run_on_linux();
-    sandbox.fake.add_dir(format!("{CWD}/apps/Foo.app"));
-
-    let ran = check(&sandbox, &["apps/Foo.app"]);
-
-    let found = line_for(&ran, "~/src/apps/Foo.app");
-    assert_eq!(found.status, "skipped", "{}", ran.stdout);
-    assert!(found.reason.contains("bundle"), "{}", found.reason);
-    assert!(!found.reason.contains("Info.plist"), "{}", found.reason);
-}

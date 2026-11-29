@@ -111,12 +111,12 @@ impl Running {
                 None => {}
                 Some((b'p', digits)) => pid = Some(parse_pid(digits)?),
                 Some((b'f', _)) => {}
-                Some((b'n', path)) => {
-                    let Some(pid) = pid else {
+                Some((b'n', bytes)) => {
+                    let Some(owner) = pid else {
                         return Err(unreadable_lsof(line));
                     };
-                    let path = PathBuf::from(OsStr::from_bytes(path));
-                    programs.entry(path).or_insert(pid);
+                    let path = PathBuf::from(OsStr::from_bytes(bytes));
+                    programs.entry(path).or_insert(owner);
                 }
                 Some(_) => return Err(unreadable_lsof(line)),
             }

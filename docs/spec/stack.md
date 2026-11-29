@@ -3,7 +3,9 @@
 Status: implemented.
 
 - Rust stable, pinned in `rust-toolchain.toml`; edition 2024.
-- Target: Apple Silicon (`aarch64-apple-darwin`), macOS 11 and later.
+- Targets follow the support matrix ([overview.md](overview.md#support-matrix)): macOS
+  on Apple Silicon (`aarch64-apple-darwin`), and Linux (`x86_64-unknown-linux-gnu`).
+  *(agent-inferred: the Linux triple is the one built for ga42)*
 - Rosie must compile everywhere.
 - User-facing configuration is TOML.
 - No ObjC bindings and no FFI, beyond the deliberate picks `mlua` and

@@ -5,10 +5,7 @@ Status: implemented.
 ## What rosie is
 
 - "Rosie" is inspired by the Jetsons' robot maid.
-- A macOS cleanup CLI geared for developers.
-- Supports Apple Silicon Macs on macOS 11 (Big Sur), the first Apple Silicon release, and
-  later. That release is the starting point for the corpus of folders and tools rosie
-  checks.
+- A cleanup CLI geared for developers.
 - Written in Rust, following the PRODIGY9 school skills and conventions.
 - Everything should be fast, as per Rust standard. See
   [performance.md](performance.md).
@@ -16,6 +13,20 @@ Status: implemented.
 - Rosie is just a cleanup tool. It does not reason about how code is edited, activity,
   or git. `.git` may be used as an ordinary rule marker. Plan selection is decided by
   rules and the aggressive level only.
+
+## Support matrix
+
+- Rosie targets each OS deeply, in a very intentional way.
+- Rosie is not a global clean-everything setup. It supports the OSes in this matrix:
+
+| Tier | OS            | Support                                             |
+|------|---------------|-----------------------------------------------------|
+| 1st  | macOS         | Apple Silicon Macs on macOS 11 (Big Sur) and later  |
+| 2nd  | Linux generic | weaker than macOS                                   |
+
+- macOS 11, the first Apple Silicon release, is the starting point for the corpus of
+  folders and tools rosie checks on macOS.
+- Further OSes are added and built intentionally.
 
 ## Shape
 

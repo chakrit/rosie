@@ -23,7 +23,7 @@ already has a row.
 
 | File             | Covers                                                  | Status      |
 |------------------|---------------------------------------------------------|-------------|
-| `overview.md`    | what rosie is, its principles, map of subject specs     | implemented |
+| `overview.md`    | what rosie is, support matrix, map of subject specs     | implemented |
 | `cli.md`         | commands, modes, flags, config keys, exit codes         | implemented |
 | `plan.md`        | plan file, stats, confirmation, run, `.sh` export       | implemented |
 | `rules.md`       | rule format, detection strategies, packs, layering, Lua | implemented |

@@ -24,7 +24,8 @@ rebuilding rosie. See `docs/spec/` for the design.
 - Watch disk space and clean as you go, including during subagent builds
   (`docs/spec/stack.md#disk-space`).
 - Inside the control setup (see `## Control`), builds, tests, and clippy runs are heavy
-  jobs: run them through Dagu per `~/work/control/dagu/guide.md`.
+  jobs: run them through Dagu on a Mac worker (`worker_selector: {big: "yes"}`), never on
+  ga42, per `~/work/control/dagu/guide.md`.
 
 ## Conventions
 

@@ -364,7 +364,6 @@ impl<B: Backend> FsContext<B> {
             Os::MacOs => self.read_running_lsof(),
             Os::Linux => ProcSnapshot {
                 backend: &self.backend,
-                user_uid: self.user_uid,
             }
             .read(),
         }

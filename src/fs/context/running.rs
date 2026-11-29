@@ -26,13 +26,13 @@ pub fn running_argv() -> SystemArgv {
         .arg("pn")
 }
 
-/// The running programs on Linux, from the maps of every process `/proc` lists, read as
-/// `user_uid`. A process that ended since the listing, or another user's whose maps may
-/// not be read, is passed over (`docs/spec/safety.md#running-processes`); any other
-/// failure, `/proc` not mounted included, fails the snapshot.
+/// The running programs on Linux, from the maps of every process `/proc` lists. A
+/// process that ended since the listing, or whose maps rosie may not read, is passed
+/// over: the check sees what the deleting identity may see
+/// (`docs/spec/safety.md#fs-interaction-layer`). Any other failure, `/proc` not mounted
+/// included, fails the snapshot.
 pub(super) struct ProcSnapshot<'b, B: Backend> {
     pub(super) backend: &'b B,
-    pub(super) user_uid: u32,
 }
 
 impl<B: Backend> ProcSnapshot<'_, B> {
@@ -65,24 +65,18 @@ impl<B: Backend> ProcSnapshot<'_, B> {
         let path = maps_path(pid);
         match self.backend.read_file(&path) {
             Ok(text) => Ok(text),
-            Err(error) if self.passed_over(pid, &error) => Ok(Vec::new()),
+            Err(error) if hidden(&error) => Ok(Vec::new()),
             Err(error) => Err(format!("cannot read {}: {error}", path.display())),
         }
     }
 
-    /// Whether a failed read of a process's maps means the process ended, or belongs to
-    /// another user. A denied read of one of the user's own processes, such as a
-    /// non-dumpable agent, is not passed over.
-    fn passed_over(&self, pid: u32, error: &io::Error) -> bool {
-        match error.kind() {
-            ErrorKind::NotFound => true,
-            ErrorKind::PermissionDenied => self.backend.lstat(&process_dir(pid)).map_or_else(
-                |gone| gone.kind() == ErrorKind::NotFound,
-                |process| process.uid != self.user_uid,
-            ),
-            _ => error.raw_os_error() == Some(ESRCH),
-        }
-    }
+}
+
+/// Whether a failed read of a process's maps means the process ended or rosie may not
+/// inspect it.
+fn hidden(error: &io::Error) -> bool {
+    matches!(error.kind(), ErrorKind::NotFound | ErrorKind::PermissionDenied)
+        || error.raw_os_error() == Some(ESRCH)
 }
 
 /// A process with a file mapped as program text.
@@ -163,14 +157,9 @@ const PROC: &str = "/proc";
 /// `ESRCH`: the process ended while its maps were read.
 const ESRCH: i32 = 3;
 
-/// The `/proc` folder of one process, owned by the process's user.
-fn process_dir(pid: u32) -> PathBuf {
-    Path::new(PROC).join(pid.to_string())
-}
-
 /// The file listing one Linux process's memory mappings.
 fn maps_path(pid: u32) -> PathBuf {
-    process_dir(pid).join("maps")
+    Path::new(PROC).join(pid.to_string()).join("maps")
 }
 
 /// The pid a `/proc` entry names, if it names a process.

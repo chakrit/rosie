@@ -94,8 +94,8 @@ impl<'a, B: Backend + Sync, N: Network, C: Console> Session<'a, B, N, C> {
         let verdict = scanned.scan.verdict(path);
         let shown = self.tilde();
         match app_scanner {
-            Some(apps) if leaves_to_app_mode(&verdict, path) => {
-                self.app_line(apps, path, app_mode, &verdict)
+            Some(scanner) if leaves_to_app_mode(&verdict, path) => {
+                self.app_line(scanner, path, app_mode, &verdict)
             }
             _ => Ok(line(&verdict, path, &shown)),
         }

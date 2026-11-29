@@ -10,6 +10,9 @@ forced through it; there are no exceptions.
 - The security layer is absolute: every protection must pass on its own for an item to
   go through. The only exceptions are sanctioned escape hatches, such as rosie's own
   metadata methods and `allow_outside_roots`.
+- Each check observes with the authority of the identity that performs the delete. What
+  permissions hide from that identity bounds the check and does not fail it; a failure
+  to observe what that identity may see fails closed.
 - The layer is a `Backend` trait: read_dir (each entry's name and the kind the listing
   reports), metadata via `lstat` (allocated size, dev and inode, file type, owner,
   `st_flags`), file reads for Lua, remove, commands, sudo, and the metadata methods
@@ -236,9 +239,8 @@ off:
 - Detection takes one snapshot per scan or run: on macOS with `lsof -nP -d txt -F pn`, on
   Linux from every process's executable file mappings in `/proc/<pid>/maps`. Each
   reported path is matched against item paths, component by component.
-- On Linux, a process whose maps cannot be read because it ended or belongs to another
-  user is passed over. Any other read failure, or a `/proc` that is not mounted, fails
-  the snapshot. *(agent-inferred)*
+- On Linux, a process that ended, or whose maps rosie may not read, is passed over. Any
+  other read failure, or a `/proc` that is not mounted, fails the snapshot.
 - The snapshot is taken once per context. A context is made per scan and per run, so a
   run's user part and its after-elevation part share one snapshot; the elevated child
   takes its own as root. *(agent-inferred)*

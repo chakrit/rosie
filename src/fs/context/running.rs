@@ -38,16 +38,7 @@ pub(super) struct ProcSnapshot<'b, B: Backend> {
 impl<B: Backend> ProcSnapshot<'_, B> {
     pub(super) fn read(&self) -> Result<Running, String> {
         let proc = Path::new(PROC);
-        let mounted = matches!(
-            self.backend.lstat(&proc.join("self")),
-            Ok(Metadata {
-                kind: FileKind::Symlink,
-                ..
-            })
-        );
-        if !mounted {
-            return Err(format!("{} is not a mounted proc filesystem", proc.display()));
-        }
+        self.require_mounted(proc)?;
 
         let entries = self
             .backend
@@ -70,13 +61,20 @@ impl<B: Backend> ProcSnapshot<'_, B> {
         }
     }
 
-}
-
-/// Whether a failed read of a process's maps means the process ended or rosie may not
-/// inspect it.
-fn hidden(error: &io::Error) -> bool {
-    matches!(error.kind(), ErrorKind::NotFound | ErrorKind::PermissionDenied)
-        || error.raw_os_error() == Some(ESRCH)
+    /// A mounted proc filesystem has the `self` link; anything else at `/proc` lists no
+    /// process rosie can trust.
+    fn require_mounted(&self, proc: &Path) -> Result<(), String> {
+        let link = proc.join("self");
+        match self.backend.lstat(&link) {
+            Ok(Metadata {
+                kind: FileKind::Symlink,
+                ..
+            }) => Ok(()),
+            Ok(_) => Err(not_mounted(proc)),
+            Err(error) if error.kind() == ErrorKind::NotFound => Err(not_mounted(proc)),
+            Err(error) => Err(format!("cannot inspect {}: {error}", link.display())),
+        }
+    }
 }
 
 /// A process with a file mapped as program text.
@@ -157,6 +155,17 @@ const PROC: &str = "/proc";
 /// `ESRCH`: the process ended while its maps were read.
 const ESRCH: i32 = 3;
 
+/// Whether a failed read of a process's maps means the process ended or rosie may not
+/// inspect it.
+fn hidden(error: &io::Error) -> bool {
+    matches!(error.kind(), ErrorKind::NotFound | ErrorKind::PermissionDenied)
+        || error.raw_os_error() == Some(ESRCH)
+}
+
+fn not_mounted(proc: &Path) -> String {
+    format!("{} is not a mounted proc filesystem", proc.display())
+}
+
 /// The file listing one Linux process's memory mappings.
 fn maps_path(pid: u32) -> PathBuf {
     Path::new(PROC).join(pid.to_string()).join("maps")
@@ -187,10 +196,14 @@ impl<'l> Mapping<'l> {
         let &[_, perms, _, _, inode, ref rest @ ..] = fields.as_slice() else {
             return None;
         };
-        let [_, _, execute, _] = *perms else {
+        let [read, write, execute, shared] = *perms else {
             return None;
         };
-        if inode.is_empty() {
+        let known = matches!(read, b'r' | b'-')
+            && matches!(write, b'w' | b'-')
+            && matches!(execute, b'x' | b'-')
+            && matches!(shared, b'p' | b's');
+        if !known || inode.is_empty() {
             return None;
         }
 
@@ -334,7 +347,12 @@ mod tests {
 
     #[test]
     fn refuses_maps_it_does_not_understand() {
-        for text in ["what\n", "55d0c-55d0d r-xp 00000000\n", "1-2 rx 0 0:0 1 /bin/sh\n"] {
+        for text in [
+            "what\n",
+            "55d0c-55d0d r-xp 00000000\n",
+            "1-2 rx 0 0:0 1 /bin/sh\n",
+            "1-2 r-Xp 0 0:0 1 /bin/sh\n",
+        ] {
             let parsed = Running::parse_maps([(1, text.as_bytes())]);
 
             assert!(parsed.is_err(), "{text:?}: {parsed:?}");

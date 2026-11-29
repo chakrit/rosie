@@ -775,4 +775,3 @@ fn planned_statuses(plan: &str) -> Vec<(String, String)> {
         })
         .collect()
 }
-

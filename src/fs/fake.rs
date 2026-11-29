@@ -166,6 +166,8 @@ impl FakeBackend {
         }
     }
 
+    // injected behavior
+
     /// Makes the fake a Linux machine: its tools answer the versions rosie was tested
     /// with on Linux, and a mounted `/proc` lists no process. A new fake is a Mac.
     pub fn run_on_linux(&self) {
@@ -182,8 +184,6 @@ impl FakeBackend {
         ];
         self.respond_versions(answers);
     }
-
-    // injected behavior
 
     /// Makes one operation on one path fail with the given error.
     pub fn fail_on(&self, path: impl AsRef<Path>, op: Op, kind: ErrorKind) {

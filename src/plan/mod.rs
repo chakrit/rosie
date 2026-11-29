@@ -60,6 +60,13 @@ impl Plan {
         &self.reports
     }
 
+    /// Whether the plan holds steps only app modes plan: a launchd bootout or a package
+    /// receipt to forget.
+    pub fn has_app_steps(&self) -> bool {
+        let bootouts = self.deletes.iter().any(|delete| !delete.bootouts.is_empty());
+        bootouts || !self.receipts.is_empty()
+    }
+
     /// What the part of a run acting as `run_as` executes: the `clean` entries of that
     /// part (see [`Plan::clean_entries_for`]). A bootout runs with the part that carries
     /// its delete, and every bootout must finish before the deletes start, so a launch job

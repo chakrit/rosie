@@ -162,6 +162,9 @@ impl<'a, B: Backend + Sync, N: Network, C: Console> Session<'a, B, N, C> {
         };
         let text = str::from_utf8(&bytes).map_err(Error::PlanNotText)?;
         let plan = answered(&Plan::parse(text)?, answer);
+        if plan.has_app_steps() && !self.app_modes_available() {
+            return Err(Error::AppModesUnavailable);
+        }
 
         let lines: Vec<usize> = plan
             .conflicts()

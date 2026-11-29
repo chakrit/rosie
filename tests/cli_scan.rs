@@ -945,3 +945,21 @@ fn on_linux_an_app_mode_is_refused_before_the_first_run_setup() {
     );
     assert!(!sandbox.fake.exists(CONFIG_FILE));
 }
+
+/// `docs/spec/plan.md`: on Linux, where app modes are not available, a plan holding app
+/// steps is refused before anything runs.
+#[test]
+fn on_linux_a_plan_with_app_steps_is_refused() {
+    let sandbox = Sandbox::new();
+    sandbox.fake.run_on_linux();
+    let forget = "[[forget]]\npackage = \"com.example.tool\"\nstatus = \"clean\"\n";
+
+    let ran = sandbox.run_with(Script::piped().stdin(&plan(&[forget.to_owned()])), &["run", "-"]);
+
+    ran.assert_status(ExitStatus::Usage);
+    assert!(
+        ran.stderr.contains("app modes are not available on Linux"),
+        "{}",
+        ran.stderr
+    );
+}

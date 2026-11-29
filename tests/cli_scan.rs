@@ -903,3 +903,25 @@ fn a_parse_error_carries_the_error_marker() {
         ran.stderr
     );
 }
+
+/// `docs/spec/app.md`: app modes are not available on Linux.
+#[test]
+fn on_linux_app_modes_are_refused() {
+    let sandbox = Sandbox::new();
+    sandbox.fake.run_on_linux();
+
+    for args in [
+        &["scan", "orphans"][..],
+        &["scan", "app", "Foo"],
+        &["scan", "Foo.app"],
+    ] {
+        let ran = sandbox.run(args);
+
+        ran.assert_status(ExitStatus::Usage);
+        assert!(
+            ran.stderr.contains("app modes are not available on Linux"),
+            "{args:?}: {}",
+            ran.stderr
+        );
+    }
+}

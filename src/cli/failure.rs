@@ -75,6 +75,7 @@ fn hints(error: &Error) -> Vec<Hint> {
         Error::NoAppMatches { looked_in, .. } => vec![look_in(looked_in)],
         Error::Root(RootError::Process(_))
         | Error::Usage(_)
+        | Error::AppModesUnavailable
         | Error::Cancelled
         | Error::PlanNotText(_)
         | Error::UnansweredConflicts { .. }

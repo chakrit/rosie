@@ -25,10 +25,11 @@ use std::sync::{Mutex, MutexGuard};
 
 use super::backend::{
     Argv, Backend, CommandOutput, DirEntry, Exit, FileKind, Metadata, ROOT_UID, SF_DATALESS,
-    SystemTool,
+    SystemArgv, SystemTool,
 };
 use super::context::running_argv;
 use super::error::Op;
+use crate::os::Os;
 use walk::{Creatable, FinalLink, Location, Tail};
 
 /// The uid the fake runs as, and owns fixtures by default.
@@ -64,6 +65,7 @@ pub struct FakeBackend {
 }
 
 struct State {
+    os: Os,
     user_uid: u32,
     entries: BTreeMap<PathBuf, u64>,
     inodes: HashMap<u64, Node>,
@@ -107,6 +109,7 @@ impl FakeBackend {
     /// An empty volume run as the given uid; [`ROOT_UID`] bypasses permissions.
     pub fn running_as(user_uid: u32) -> Self {
         let mut state = State {
+            os: Os::MacOs,
             user_uid,
             entries: BTreeMap::new(),
             inodes: HashMap::new(),
@@ -128,7 +131,7 @@ impl FakeBackend {
     }
 
     /// Answers every system tool's version probe with the version rosie was tested
-    /// with, as a new fake does.
+    /// with on macOS, as a new fake does.
     fn respond_tested_versions(&self) {
         let answers = [
             (
@@ -149,6 +152,10 @@ impl FakeBackend {
                 "26.6.2\n",
             ),
         ];
+        self.respond_versions(answers);
+    }
+
+    fn respond_versions<const N: usize>(&self, answers: [(SystemArgv, &str); N]) {
         for (argv, text) in answers {
             let output = CommandOutput {
                 exit: Exit::Code(0),
@@ -157,6 +164,23 @@ impl FakeBackend {
             };
             self.respond(argv, output);
         }
+    }
+
+    /// Makes the fake a Linux machine: its tools answer the versions rosie was tested
+    /// with on Linux, and `/proc` lists no process. A new fake is a Mac.
+    pub fn run_on_linux(&self) {
+        self.lock().os = Os::Linux;
+        self.add_dir("/proc");
+        let answers = [
+            (
+                SystemTool::BASH.argv().arg("--version"),
+                "GNU bash, version 5.2.37(1)-release (x86_64-pc-linux-gnu)\n",
+            ),
+            (SystemTool::ID.argv().arg("--version"), "id (GNU coreutils) 9.7\n"),
+            (SystemTool::PS.argv().arg("-V"), "ps from procps-ng 4.0.4\n"),
+            (SystemTool::SUDO.argv().arg("-V"), "Sudo version 1.9.16p2\n"),
+        ];
+        self.respond_versions(answers);
     }
 
     // injected behavior
@@ -240,6 +264,10 @@ impl FakeBackend {
 }
 
 impl Backend for FakeBackend {
+    fn os(&self) -> Os {
+        self.lock().os
+    }
+
     fn read_dir(&self, path: &Path) -> io::Result<Vec<DirEntry>> {
         let state = self.begin(Call::ReadDir(path.into()), path, Op::ReadDir)?;
         let key = state.follow(path)?;

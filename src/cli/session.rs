@@ -12,6 +12,7 @@ use super::{Env, Error, ExitStatus};
 use crate::config::{self, Config, ConfigFile};
 use crate::fs::{self, Backend, FsContext, FsOp, PathPattern, ROOT_UID, Roots, UserInput};
 use crate::name;
+use crate::os::Os;
 use crate::output::{Line, Mark};
 use crate::packs::{self, FirstRun, Network, SettlePacks, Store};
 use crate::rules::{RuleLayers, RuleSet};
@@ -195,6 +196,11 @@ impl<'a, B: Backend + Sync, N: Network, C: Console> Session<'a, B, N, C> {
 
     pub fn store(&self) -> Store<'_, &'a B> {
         Store::new(&self.own, &self.env.paths.data_dir())
+    }
+
+    /// The OS of the machine rosie acts on.
+    pub fn os(&self) -> Os {
+        self.backend.os()
     }
 
     // paths

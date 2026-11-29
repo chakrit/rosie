@@ -31,6 +31,11 @@ pub enum Error {
     #[error("app mode does not take {flag}")]
     AppModeFlag { flag: Flag },
 
+    /// `app` or `orphans` mode on Linux, where app modes are not available
+    /// (`docs/spec/app.md`).
+    #[error("app modes are not available on Linux")]
+    AppModesUnavailable,
+
     #[error("cancelled")]
     Cancelled,
 
@@ -111,6 +116,7 @@ impl Error {
             Error::Usage(_)
                 | Error::NeedsTerminal
                 | Error::AppModeFlag { .. }
+                | Error::AppModesUnavailable
                 | Error::UnknownWord { .. }
                 | Error::ManyApps { .. }
                 | Error::Scan(scan::Error::NoFolderMatches { .. })

@@ -13,6 +13,7 @@ use super::backend::{
     Argv, Backend, CommandOutput, DirEntry, Exit, Metadata, SystemTool, VersionFormat,
     VersionSource,
 };
+use crate::os::Os;
 
 /// The macOS version rosie was tested on; it stands for the tools that report no version
 /// of their own.
@@ -72,9 +73,13 @@ impl<B: Backend> VersionCheck<B> {
     }
 
     /// Checks the tool `program` names, the first time a command runs it. A program that
-    /// is no system tool, such as a tool rule's own shell, is not checked.
+    /// is no system tool, such as a tool rule's own shell, is not checked, nor is a tool
+    /// rosie never runs on this OS.
     fn check(&self, program: &OsStr) {
         let Some(tool) = SystemTool::at_path(program) else {
+            return;
+        };
+        let Some(source) = tool.version(self.inner.os()) else {
             return;
         };
         let mut state = self.lock();
@@ -83,7 +88,7 @@ impl<B: Backend> VersionCheck<B> {
         }
         state.tools.push(tool.path());
 
-        let warning = match tool.version() {
+        let warning = match source {
             VersionSource::Own {
                 args,
                 format,
@@ -203,6 +208,7 @@ impl VersionFormat {
     pub fn read(self, text: &str) -> Option<&str> {
         let found = match self {
             VersionFormat::Bash => after_in_first_line(text, "GNU bash, version ", '('),
+            VersionFormat::Coreutils => after_in_first_line(text, "id (GNU coreutils) ", '\n'),
             VersionFormat::Launchctl => {
                 after_in_first_line(text, "Darwin Bootstrapper Version ", ':')
             }
@@ -210,6 +216,7 @@ impl VersionFormat {
                 .lines()
                 .find_map(|line| line.trim_start().strip_prefix("revision:"))
                 .map(str::trim),
+            VersionFormat::Procps => after_in_first_line(text, "ps from procps-ng ", '\n'),
             VersionFormat::Sudo => after_in_first_line(text, "Sudo version ", '\n'),
         };
         found.filter(|version| !version.is_empty() && !version.contains(char::is_whitespace))
@@ -225,6 +232,10 @@ fn after_in_first_line<'t>(text: &'t str, prefix: &str, end: char) -> Option<&'t
 }
 
 impl<B: Backend> Backend for VersionCheck<B> {
+    fn os(&self) -> Os {
+        self.inner.os()
+    }
+
     fn read_dir(&self, path: &Path) -> io::Result<Vec<DirEntry>> {
         self.inner.read_dir(path)
     }

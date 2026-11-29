@@ -1,9 +1,9 @@
 //! The programs running when a context first checks a delete: every file a process has
-//! mapped as program text, from one `lsof` snapshot per context
-//! (`docs/spec/safety.md#running-processes`,
+//! mapped as program text, from one snapshot per context: `lsof` on macOS, each process's
+//! `/proc/<pid>/maps` on Linux (`docs/spec/safety.md#running-processes`,
 //! `docs/decisions/2026-10-04-running-check-in-fs-layer.md`).
 //!
-//! `lsof` reports the kernel's path for each mapped file, so a program launched by a bare
+//! Both report the kernel's path for each mapped file, so a program launched by a bare
 //! name, through a symlink, or under a rewritten process title is still found.
 
 use std::collections::BTreeMap;
@@ -25,6 +25,23 @@ pub fn running_argv() -> SystemArgv {
         .arg("pn")
 }
 
+/// The folder whose numbered entries are the running processes on Linux.
+pub(super) const PROC: &str = "/proc";
+
+/// The file listing one Linux process's memory mappings.
+pub(super) fn maps_path(pid: u32) -> PathBuf {
+    Path::new(PROC).join(pid.to_string()).join("maps")
+}
+
+/// The pid a `/proc` entry names, if it names a process.
+pub(super) fn pid_of(name: &OsStr) -> Option<u32> {
+    let text = name.to_str()?;
+    match text.bytes().all(|byte| byte.is_ascii_digit()) {
+        true => text.parse().ok(),
+        false => None,
+    }
+}
+
 /// A process with a file mapped as program text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Program {
@@ -43,7 +60,7 @@ impl Running {
     /// of its files, and the `f` line lsof adds before each file is passed over. Any
     /// other line fails the parse, so output rosie does not understand never reads as
     /// "nothing runs".
-    pub fn parse(text: &[u8]) -> Result<Running, String> {
+    pub fn parse_lsof(text: &[u8]) -> Result<Running, String> {
         let mut programs = BTreeMap::new();
         let mut pid = None;
         for line in text.split(|&byte| byte == b'\n') {
@@ -64,6 +81,25 @@ impl Running {
         Ok(Running { programs })
     }
 
+    /// Reads each process's `/proc/<pid>/maps`: every executable mapping of a file is
+    /// program text. A line that does not read as a mapping fails the parse, as with
+    /// `lsof`.
+    pub fn parse_maps<'t>(
+        maps: impl IntoIterator<Item = (u32, &'t [u8])>,
+    ) -> Result<Running, String> {
+        let mut programs = BTreeMap::new();
+        for (pid, text) in maps {
+            let lines = text.split(|&byte| byte == b'\n').filter(|line| !line.is_empty());
+            for line in lines {
+                let mapping = Mapping::parse(line).ok_or_else(|| unreadable_maps(pid, line))?;
+                if let Some(path) = mapping.program() {
+                    programs.entry(path).or_insert(pid);
+                }
+            }
+        }
+        Ok(Running { programs })
+    }
+
     /// A program whose file is `path` or lies inside it, compared component by
     /// component. Paths inside `path` sort right after it, so only the first one at or
     /// after it can match.
@@ -74,6 +110,43 @@ impl Running {
             path: program.clone(),
         })
     }
+}
+
+/// One line of a `maps` file: an address range, permissions, offset, device, and
+/// inode, each followed by one space, then the path, padded and possibly holding spaces.
+/// Anonymous and pseudo mappings (`[stack]`) name no file.
+struct Mapping<'l> {
+    perms: &'l [u8],
+    path: &'l [u8],
+}
+
+impl<'l> Mapping<'l> {
+    fn parse(line: &'l [u8]) -> Option<Mapping<'l>> {
+        let fields: Vec<&[u8]> = line.splitn(6, |&byte| byte == b' ').collect();
+        let &[_, perms, _, _, inode, ref rest @ ..] = fields.as_slice() else {
+            return None;
+        };
+        let path = rest.first().copied().unwrap_or_default();
+        let well_formed = perms.len() == 4 && !inode.is_empty();
+        well_formed.then(|| Mapping {
+            perms,
+            path: path.trim_ascii_start(),
+        })
+    }
+
+    /// The file mapped, when it is mapped executable.
+    fn program(&self) -> Option<PathBuf> {
+        let executable = self.perms[2] == b'x' && self.path.first() == Some(&b'/');
+        executable.then(|| PathBuf::from(OsStr::from_bytes(self.path)))
+    }
+}
+
+fn unreadable_maps(pid: u32, line: &[u8]) -> String {
+    format!(
+        "cannot read {} line {:?}",
+        maps_path(pid).display(),
+        String::from_utf8_lossy(line)
+    )
 }
 
 fn parse_pid(digits: &[u8]) -> Result<u32, String> {
@@ -100,7 +173,7 @@ mod tests {
 
     #[test]
     fn finds_a_program_inside_a_folder_whatever_name_launched_it() {
-        let running = Running::parse(LSOF.as_bytes()).expect("lsof output parses");
+        let running = Running::parse_lsof(LSOF.as_bytes()).expect("lsof output parses");
 
         let found = running.inside(Path::new("/opt/homebrew/Cellar/tmux"));
 
@@ -115,7 +188,7 @@ mod tests {
 
     #[test]
     fn matches_whole_components_only() {
-        let running = Running::parse(LSOF.as_bytes()).expect("lsof output parses");
+        let running = Running::parse_lsof(LSOF.as_bytes()).expect("lsof output parses");
 
         assert_eq!(running.inside(Path::new("/opt/homebrew/Cellar/tmu")), None);
         assert_eq!(
@@ -128,9 +201,43 @@ mod tests {
     #[test]
     fn refuses_output_it_does_not_understand() {
         for text in ["p12\nx/what\n", "n/before/any/process\n", "pnot-a-pid\n"] {
-            let parsed = Running::parse(text.as_bytes());
+            let parsed = Running::parse_lsof(text.as_bytes());
 
             assert!(parsed.is_err(), "{text:?}: {parsed:?}");
+        }
+    }
+
+    const MAPS: &str = "55d0c-55d0d r--p 00000000 08:01 1312 /usr/bin/bash\n\
+                        55d0d-55d0e r-xp 00001000 08:01 1312 /usr/bin/bash\n\
+                        7f001-7f002 r-xp 00000000 08:01 2048     /opt/My App/bin/app (deleted)\n\
+                        7f003-7f004 r--p 00000000 08:01 4096     /usr/lib/locale/C.utf8/LC_CTYPE\n\
+                        7f005-7f006 rw-p 00000000 00:00 0 \n\
+                        7ffd1-7ffd2 r-xp 00000000 00:00 0                          [vdso]\n";
+
+    #[test]
+    fn takes_every_file_a_process_maps_executable_from_proc_maps() {
+        let running = Running::parse_maps([(4242, MAPS.as_bytes())]).expect("maps parse");
+
+        let program = |path: &str| running.inside(Path::new(path)).map(|found| found.pid);
+        assert_eq!(program("/usr/bin/bash"), Some(4242));
+        assert_eq!(program("/opt/My App"), Some(4242));
+        assert_eq!(program("/usr/lib/locale"), None);
+    }
+
+    #[test]
+    fn refuses_maps_it_does_not_understand() {
+        for text in ["what\n", "55d0c-55d0d r-xp 00000000\n", "1-2 rx 0 0:0 1 /bin/sh\n"] {
+            let parsed = Running::parse_maps([(1, text.as_bytes())]);
+
+            assert!(parsed.is_err(), "{text:?}: {parsed:?}");
+        }
+    }
+
+    #[test]
+    fn names_a_process_only_by_a_proc_entry_of_digits() {
+        assert_eq!(pid_of(OsStr::new("4242")), Some(4242));
+        for name in ["self", "+1", "", "12a"] {
+            assert_eq!(pid_of(OsStr::new(name)), None, "{name:?}");
         }
     }
 }

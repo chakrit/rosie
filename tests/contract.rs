@@ -398,8 +398,11 @@ fn removing_a_folder_as_a_file_is_refused(h: &impl Harness) {
     );
 }
 
-/// `ELOOP` on macOS. Its `ErrorKind` is not nameable on stable Rust.
+/// `ELOOP`. Its `ErrorKind` is not nameable on stable Rust.
+#[cfg(target_os = "macos")]
 const ELOOP: i32 = 62;
+#[cfg(target_os = "linux")]
+const ELOOP: i32 = 40;
 
 fn a_symlink_loop_fails_to_resolve(h: &impl Harness) {
     let backend = h.backend();

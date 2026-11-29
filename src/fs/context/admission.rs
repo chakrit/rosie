@@ -61,12 +61,13 @@ impl<B: Backend + Sync> FsContext<B> {
 
 #[cfg(test)]
 mod tests {
+    use std::io::ErrorKind;
     use std::path::Path;
 
     use super::super::tests::{ctx, ctx_as_root, removals};
     use crate::fs::ROOT_UID;
     use crate::fs::backend::Backend;
-    use crate::fs::error::Error;
+    use crate::fs::error::{Error, Op};
     use crate::fs::fake::FakeBackend;
 
     #[test]
@@ -134,6 +135,48 @@ mod tests {
             matches!(&result, Err(Error::Running { pid: 33012, program, .. })
                 if program == Path::new("/opt/homebrew/Cellar/tmux/3.7c/bin/tmux")),
             "expected a running refusal, got {result:?}"
+        );
+    }
+
+    /// `docs/spec/safety.md#running-processes`: on Linux the snapshot is every process's
+    /// `/proc/<pid>/maps`.
+    #[test]
+    fn on_linux_refuses_a_delete_while_a_process_maps_a_program_from_inside_it() {
+        let fake = FakeBackend::new();
+        fake.run_on_linux();
+        fake.add_file("/home/me/.cargo/bin/tool", "x");
+        fake.add_file(
+            "/proc/4242/maps",
+            "55d0d-55d0e r-xp 00001000 08:01 1312 /home/me/.cargo/bin/tool\n",
+        );
+        fake.add_file("/proc/77/maps", "55d0d-55d0e r-xp 00001000 08:01 9 /usr/bin/sh\n");
+        fake.fail_on("/proc/77/maps", Op::ReadFile, ErrorKind::PermissionDenied);
+        fake.add_dir("/proc/self");
+        let ctx = ctx(&fake, &["/home/me/.cargo"]);
+
+        let result = ctx.admit_delete(Path::new("/home/me/.cargo/bin"));
+
+        assert!(
+            matches!(&result, Err(Error::Running { pid: 4242, program, .. })
+                if program == Path::new("/home/me/.cargo/bin/tool")),
+            "expected a running refusal, got {result:?}"
+        );
+    }
+
+    #[test]
+    fn on_linux_refuses_every_delete_when_a_process_maps_cannot_be_read() {
+        let fake = FakeBackend::new();
+        fake.run_on_linux();
+        fake.add_file("/home/me/code/app/target/out", "x");
+        fake.add_file("/proc/4242/maps", "");
+        fake.fail_on("/proc/4242/maps", Op::ReadFile, ErrorKind::InvalidData);
+        let ctx = ctx(&fake, &["/home/me/code"]);
+
+        let result = ctx.admit_delete(Path::new("/home/me/code/app/target"));
+
+        assert!(
+            matches!(&result, Err(Error::RunningUnknown { reason }) if reason.contains("/proc/4242/maps")),
+            "expected the running check to fail, got {result:?}"
         );
     }
 

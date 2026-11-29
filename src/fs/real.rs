@@ -12,6 +12,7 @@ use std::thread::{self, ScopedJoinHandle};
 use super::backend::{
     Argv, Backend, CommandOutput, DirEntry, Exit, FileKind, Metadata, SystemTool,
 };
+use crate::os::Os;
 
 /// `st_blocks` counts 512-byte units regardless of the volume's block size.
 const BLOCK_UNIT: u64 = 512;
@@ -20,6 +21,10 @@ const BLOCK_UNIT: u64 = 512;
 pub struct RealBackend;
 
 impl Backend for RealBackend {
+    fn os(&self) -> Os {
+        Os::CURRENT
+    }
+
     fn read_dir(&self, path: &Path) -> io::Result<Vec<DirEntry>> {
         fs::read_dir(path)?
             .map(|entry| {

@@ -8,18 +8,26 @@ use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::os::Os;
+
 /// `SF_DATALESS` from `<sys/stat.h>`: the file is a cloud placeholder whose data is not on
 /// disk. Opening it triggers a download.
 pub const SF_DATALESS: u32 = 0x4000_0000;
 
-/// `ELOOP` from `<sys/errno.h>` on macOS: a path walk met more symlinks than the kernel
-/// follows, as a loop of links does.
+/// `ELOOP` from `<sys/errno.h>`: a path walk met more symlinks than the kernel follows,
+/// as a loop of links does.
+#[cfg(target_os = "macos")]
 pub const ELOOP: i32 = 62;
+#[cfg(target_os = "linux")]
+pub const ELOOP: i32 = 40;
 
 /// Filesystem, command, and metadata primitives.
 ///
 /// No `Send` or `Sync` bound: only parallel functions add `where B: Sync`.
 pub trait Backend {
+    /// The OS of the machine the backend acts on.
+    fn os(&self) -> Os;
+
     /// The entries of a folder, excluding `.` and `..`, in no particular order.
     fn read_dir(&self, path: &Path) -> io::Result<Vec<DirEntry>>;
 
@@ -71,6 +79,10 @@ pub trait Backend {
 }
 
 impl<B: Backend + ?Sized> Backend for &B {
+    fn os(&self) -> Os {
+        (**self).os()
+    }
+
     fn read_dir(&self, path: &Path) -> io::Result<Vec<DirEntry>> {
         (**self).read_dir(path)
     }
@@ -244,25 +256,39 @@ impl std::fmt::Display for Argv {
 /// compiles. A tool rule names its own shell ([`crate::fs::ShellCommand`]), whose command
 /// line is meant to use `PATH`; only the default one, bash, is a system tool.
 ///
-/// Each tool carries where its version is read and the version rosie was tested with
-/// (`docs/spec/safety.md#system-tool-versions`).
+/// Each tool carries, per OS it runs on, where its version is read and the version rosie
+/// was tested with (`docs/spec/safety.md#system-tool-versions`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SystemTool {
     path: &'static str,
-    version: VersionSource,
+    macos: Option<VersionSource>,
+    linux: Option<VersionSource>,
 }
 
 impl SystemTool {
     pub const BASH: SystemTool = SystemTool::at(
         "/bin/bash",
-        VersionSource::Own {
+        Some(VersionSource::Own {
             args: &["--version"],
             format: VersionFormat::Bash,
             tested: "3.2.57",
-        },
+        }),
+        Some(VersionSource::Own {
+            args: &["--version"],
+            format: VersionFormat::Bash,
+            tested: "5.2.37",
+        }),
     );
-    pub const ID: SystemTool = SystemTool::at("/usr/bin/id", VersionSource::MacOs);
-    pub const LAUNCHCTL: SystemTool = SystemTool::at(
+    pub const ID: SystemTool = SystemTool::at(
+        "/usr/bin/id",
+        Some(VersionSource::MacOs),
+        Some(VersionSource::Own {
+            args: &["--version"],
+            format: VersionFormat::Coreutils,
+            tested: "9.7",
+        }),
+    );
+    pub const LAUNCHCTL: SystemTool = SystemTool::macos_only(
         "/bin/launchctl",
         VersionSource::Own {
             args: &["version"],
@@ -270,7 +296,7 @@ impl SystemTool {
             tested: "7.0.0",
         },
     );
-    pub const LSOF: SystemTool = SystemTool::at(
+    pub const LSOF: SystemTool = SystemTool::macos_only(
         "/usr/sbin/lsof",
         VersionSource::Own {
             args: &["-v"],
@@ -278,18 +304,33 @@ impl SystemTool {
             tested: "4.91",
         },
     );
-    pub const PKGUTIL: SystemTool = SystemTool::at("/usr/sbin/pkgutil", VersionSource::MacOs);
-    pub const PLUTIL: SystemTool = SystemTool::at("/usr/bin/plutil", VersionSource::MacOs);
-    pub const PS: SystemTool = SystemTool::at("/bin/ps", VersionSource::MacOs);
+    pub const PKGUTIL: SystemTool =
+        SystemTool::macos_only("/usr/sbin/pkgutil", VersionSource::MacOs);
+    pub const PLUTIL: SystemTool = SystemTool::macos_only("/usr/bin/plutil", VersionSource::MacOs);
+    pub const PS: SystemTool = SystemTool::at(
+        "/bin/ps",
+        Some(VersionSource::MacOs),
+        Some(VersionSource::Own {
+            args: &["-V"],
+            format: VersionFormat::Procps,
+            tested: "4.0.4",
+        }),
+    );
     pub const SUDO: SystemTool = SystemTool::at(
         "/usr/bin/sudo",
-        VersionSource::Own {
+        Some(VersionSource::Own {
             args: &["-V"],
             format: VersionFormat::Sudo,
             tested: "1.9.17p2",
-        },
+        }),
+        Some(VersionSource::Own {
+            args: &["-V"],
+            format: VersionFormat::Sudo,
+            tested: "1.9.16p2",
+        }),
     );
-    pub const SW_VERS: SystemTool = SystemTool::at("/usr/bin/sw_vers", VersionSource::IsMacOs);
+    pub const SW_VERS: SystemTool =
+        SystemTool::macos_only("/usr/bin/sw_vers", VersionSource::IsMacOs);
 
     const ALL: [SystemTool; 9] = [
         SystemTool::BASH,
@@ -303,12 +344,20 @@ impl SystemTool {
         SystemTool::SW_VERS,
     ];
 
-    const fn at(path: &'static str, version: VersionSource) -> SystemTool {
+    const fn at(
+        path: &'static str,
+        macos: Option<VersionSource>,
+        linux: Option<VersionSource>,
+    ) -> SystemTool {
         assert!(
             matches!(path.as_bytes(), [b'/', ..]),
             "a system tool is named by its absolute path"
         );
-        SystemTool { path, version }
+        SystemTool { path, macos, linux }
+    }
+
+    const fn macos_only(path: &'static str, macos: VersionSource) -> SystemTool {
+        SystemTool::at(path, Some(macos), None)
     }
 
     /// The system tool a program path names, if it names one.
@@ -322,8 +371,13 @@ impl SystemTool {
         self.path
     }
 
-    pub fn version(self) -> VersionSource {
-        self.version
+    /// Where the tool's version is read on `os`; `None` for a tool rosie never runs
+    /// there.
+    pub fn version(self, os: Os) -> Option<VersionSource> {
+        match os {
+            Os::MacOs => self.macos,
+            Os::Linux => self.linux,
+        }
     }
 
     /// The tool's command line, with no arguments yet.
@@ -352,10 +406,14 @@ pub enum VersionSource {
 pub enum VersionFormat {
     /// `GNU bash, version 3.2.57(1)-release …`
     Bash,
+    /// `id (GNU coreutils) 9.7`
+    Coreutils,
     /// `Darwin Bootstrapper Version 7.0.0: …`
     Launchctl,
     /// `lsof version information:` then `    revision: 4.91`
     Lsof,
+    /// `ps from procps-ng 4.0.4`
+    Procps,
     /// `Sudo version 1.9.17p2`
     Sudo,
 }

@@ -44,6 +44,8 @@ rosie was not tested with draws a warning naming the tool, the version found, an
 tested version; the command continues. Each tool is checked at most once per process,
 and only when that process runs it.
 
+On macOS:
+
 | Tool                | Version read from                | Tested       |
 |---------------------|----------------------------------|--------------|
 | `/usr/sbin/lsof`    | `lsof -v`                        | 4.91         |
@@ -54,6 +56,19 @@ and only when that process runs it.
 | `/usr/bin/plutil`   | macOS, `sw_vers -productVersion` | macOS 26.6.2 |
 | `/usr/sbin/pkgutil` | macOS, `sw_vers -productVersion` | macOS 26.6.2 |
 | `/usr/bin/id`       | macOS, `sw_vers -productVersion` | macOS 26.6.2 |
+
+On Linux, every tool reports its own version; the tested versions are Debian 13's.
+*(agent-inferred)*
+
+| Tool            | Version read from | Tested   |
+|-----------------|-------------------|----------|
+| `/usr/bin/sudo` | `sudo -V`         | 1.9.16p2 |
+| `/bin/bash`     | `bash --version`  | 5.2.37   |
+| `/bin/ps`       | `ps -V`           | 4.0.4    |
+| `/usr/bin/id`   | `id --version`    | 9.7      |
+
+- `lsof`, `launchctl`, `plutil`, `pkgutil`, and `sw_vers` are macOS tools; rosie does not
+  check them on Linux. *(agent-inferred)*
 
 - A version that cannot be read draws a warning too. *(agent-inferred)*
 - A tool rule's `shell` other than `/bin/bash` is not version-checked.
@@ -215,8 +230,11 @@ off:
 
 - A delete, in every mode, is refused when a running process executes from inside its
   path. The check is one of the FS layer's delete checks.
-- Detection takes one snapshot per scan or run with `lsof -nP -d txt -F pn`. Each
+- Detection takes one snapshot per scan or run: on macOS with `lsof -nP -d txt -F pn`, on
+  Linux from every process's executable file mappings in `/proc/<pid>/maps`. Each
   reported path is matched against item paths, component by component.
+- On Linux, a process whose maps cannot be read because it ended or belongs to another
+  user is passed over. Any other read failure fails the snapshot. *(agent-inferred)*
 - The snapshot is taken once per context. A context is made per scan and per run, so a
   run's user part and its after-elevation part share one snapshot; the elevated child
   takes its own as root. *(agent-inferred)*

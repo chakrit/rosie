@@ -12,6 +12,7 @@ use super::{Error, ExitStatus};
 use crate::apps::{self, AppScanner};
 use crate::config::Config;
 use crate::fs::{Backend, EnterLinks, FileKind, FsContext, FsOp, UserInput};
+use crate::os::Os;
 use crate::output::Mark;
 use crate::packs::Network;
 use crate::plan::{ItemSize, Plan, PlanStats, Selection, Sides};
@@ -205,6 +206,7 @@ impl<'a, B: Backend + Sync, N: Network, C: Console> Session<'a, B, N, C> {
                 Ok(self.with_progress(|progress| scanner.caches(progress))??)
             }
             Mode::App { app, .. } => {
+                self.app_modes_available()?;
                 let ctx = self.roots_ctx(config)?;
                 let bundle = match app {
                     Some(AppArg::Path(given)) => {
@@ -222,13 +224,22 @@ impl<'a, B: Backend + Sync, N: Network, C: Console> Session<'a, B, N, C> {
                 })??)
             }
             Mode::Orphans { .. } => {
+                self.app_modes_available()?;
                 let ctx = self.roots_ctx(config)?;
                 Ok(self.with_progress(|progress| apps::scan_orphans(&ctx, &settings, progress))??)
             }
         }
     }
 
-    fn pick_app(&mut self, ctx: &FsContext<&'a B>, verb: Verb) -> Result<PathBuf, Error> {
+    /// App modes run on macOS only (`docs/spec/app.md`).
+    fn app_modes_available(&self) -> Result<(), Error> {
+        match self.os() {
+            Os::MacOs => Ok(()),
+            Os::Linux => Err(Error::AppModesUnavailable),
+        }
+    }
+
+        fn pick_app(&mut self, ctx: &FsContext<&'a B>, verb: Verb) -> Result<PathBuf, Error> {
         let picker = self.picker(&app_usage(verb))?;
         let apps = apps::picker_apps(ctx)?;
         self.pick(picker, PickKind::App, app_options(apps))

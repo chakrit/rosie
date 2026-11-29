@@ -55,7 +55,18 @@ fn reads_each_tools_own_version_output() {
             "usage: lsof [-?abhKlnNoOPRtUvVX]\n",
             None,
         ),
+        (
+            VersionFormat::Procps,
+            "ps from procps-ng 4.0.4\n",
+            Some("4.0.4"),
+        ),
+        (
+            VersionFormat::Coreutils,
+            "id (GNU coreutils) 9.7\nCopyright (C) 2025 Free Software Foundation, Inc.\n",
+            Some("9.7"),
+        ),
         (VersionFormat::Sudo, "", None),
+        (VersionFormat::Procps, "ps: unknown option -V\n", None),
         (
             VersionFormat::Bash,
             "zsh 5.9 (arm64-apple-darwin25)\n",
@@ -175,4 +186,39 @@ fn sudo_checks_sudo_and_an_unreadable_version_warns() {
         ),
         "{warnings:?}"
     );
+}
+
+/// `docs/spec/safety.md#system-tool-versions`: on Linux every tool reports its own
+/// version, and no macOS version is read.
+#[test]
+fn on_linux_tools_report_their_own_versions() {
+    let fake = FakeBackend::new();
+    fake.run_on_linux();
+    fake.respond(probe(SystemTool::PS, &["-V"]), printed("ps from procps-ng 4.1.0\n"));
+    let check = VersionCheck::new(&fake);
+
+    use_tool(&check, SystemTool::PS);
+    use_tool(&check, SystemTool::ID);
+    use_tool(&check, SystemTool::BASH);
+
+    let expected = UntestedVersion::Tool {
+        tool: "/bin/ps",
+        found: "4.1.0".to_owned(),
+        tested: "4.0.4",
+    };
+    assert_eq!(check.take_warnings(), vec![expected]);
+    let sw_vers = probe(SystemTool::SW_VERS, &["-productVersion"]);
+    assert_eq!(runs_of(&fake, &sw_vers), 0);
+}
+
+#[test]
+fn on_linux_a_macos_only_tool_is_not_checked() {
+    let fake = FakeBackend::new();
+    fake.run_on_linux();
+    let check = VersionCheck::new(&fake);
+
+    use_tool(&check, SystemTool::LAUNCHCTL);
+
+    assert_eq!(check.take_warnings(), Vec::new());
+    assert_eq!(runs_of(&fake, &probe(SystemTool::LAUNCHCTL, &["version"])), 0);
 }

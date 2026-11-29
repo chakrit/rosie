@@ -4,6 +4,8 @@ Status: implemented.
 
 App modes are not available on Linux.
 
+- On Linux, an app mode is refused as a usage error. *(agent-inferred)*
+
 ## `rosie clean app <X.app>`
 
 Given an app bundle, rosie finds the files the app leaves behind (user preferences,

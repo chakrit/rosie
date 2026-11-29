@@ -265,7 +265,8 @@ and re-prompts.
   *(agent-inferred)*
 - A failed item is reported and the run continues.
 - On Linux, where app modes are not available, a plan holding a launchd bootout or a
-  package receipt to forget is refused before anything runs. *(agent-inferred)*
+  package receipt to forget is refused before anything runs, as a usage error.
+  *(agent-inferred)*
 - Run does the user's items first, then elevates once for the remaining `sudo` items
   ([safety.md](safety.md#elevation)).
 - While a tool command runs, rosie shows a spinner with the command and a live rolling

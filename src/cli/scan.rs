@@ -196,6 +196,18 @@ impl<'a, B: Backend + Sync, N: Network, C: Console> Session<'a, B, N, C> {
 
     // scanning
 
+    /// Refuses a mode this machine's OS does not run, before anything is loaded for it.
+    fn require_available(&self, mode: &Mode) -> Result<(), Error> {
+        let app_mode = match mode {
+            Mode::Tree(_) | Mode::Caches { .. } => false,
+            Mode::App { .. } | Mode::Orphans { .. } => true,
+        };
+        match app_mode && !self.app_modes_available() {
+            true => Err(Error::AppModesUnavailable),
+            false => Ok(()),
+        }
+    }
+
     fn find(&mut self, config: &Config, mode: &Mode, verb: Verb) -> Result<Scan, Error> {
         let settings = mode.flags().scan.settings(config.walk);
 
@@ -230,18 +242,6 @@ impl<'a, B: Backend + Sync, N: Network, C: Console> Session<'a, B, N, C> {
                 let ctx = self.roots_ctx(config)?;
                 Ok(self.with_progress(|progress| apps::scan_orphans(&ctx, &settings, progress))??)
             }
-        }
-    }
-
-    /// Refuses a mode this machine's OS does not run, before anything is loaded for it.
-    fn require_available(&self, mode: &Mode) -> Result<(), Error> {
-        let app_mode = match mode {
-            Mode::Tree(_) | Mode::Caches { .. } => false,
-            Mode::App { .. } | Mode::Orphans { .. } => true,
-        };
-        match app_mode && !self.app_modes_available() {
-            true => Err(Error::AppModesUnavailable),
-            false => Ok(()),
         }
     }
 

@@ -906,7 +906,7 @@ fn a_parse_error_carries_the_error_marker() {
 
 // app modes on Linux (`docs/spec/app.md`)
 
-/// `docs/spec/app.md`: app modes are not available on Linux.
+/// `docs/spec/app.md`: app modes are not available on Linux, refused as a usage error.
 #[test]
 fn on_linux_app_modes_are_refused() {
     let sandbox = Sandbox::new();

@@ -106,11 +106,13 @@ carries or widens roots.
   links wherever they lead. *(agent-inferred)*
 - Out-of-roots plan items show as `skip` with a `rosie roots add <path>`
   hint.
-- A fresh `config.toml` is seeded with ordinary, editable `roots` entries: `/Applications`,
-  `~/Applications`, the app-leftover folders under `~/Library` and `/Library` listed in
-  [macos-filesystem-layout.md](../vendor/macos-filesystem-layout.md), and the tool cache
-  folders named by the built-in pack. All are written as real, non-symlink paths (for
-  example `/private/var/...`). No development roots are seeded.
+- On macOS, a fresh `config.toml` is seeded with ordinary, editable `roots` entries:
+  `/Applications`, `~/Applications`, the app-leftover folders under `~/Library` and
+  `/Library` listed in [macos-filesystem-layout.md](../vendor/macos-filesystem-layout.md),
+  and the tool cache folders named by the built-in pack. All are written as real,
+  non-symlink paths (for example `/private/var/...`). No development roots are seeded.
+- On Linux, a fresh `config.toml` is seeded with the tool cache folders named by the
+  built-in pack's Linux rule set only. *(agent-inferred)*
 - The first run writes the default `config.toml`, then checks its roots. A seeded root
   that fails on this machine fails the run like any other root, with its hints.
 - `rosie roots …` and `rosie config …` need only a well-formed `config.toml`; they never

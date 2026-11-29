@@ -1,0 +1,27 @@
+# Default rosie configuration on Linux. Downloaded to seed a fresh user config.toml.
+# See docs/spec/safety.md#roots and docs/spec/cli.md#configuration.
+
+roots = [
+  # Tool cache folders named by the rosie pack (rules/linux/*.toml), each the narrowest
+  # folder the pack cleans.
+  # Source: docs/vendor/linux-dev-tool-paths.md
+  "~/.cargo/registry",
+  "~/.cargo/git",
+  "~/.npm",
+  "~/.cache/yarn",
+  "~/.yarn/berry/cache",
+  "~/.bun/install/cache",
+  "~/.cache/pip",
+  "~/.cache/pypoetry/cache",
+  "~/.cache/pypoetry/artifacts",
+  "~/.bundle/cache",
+  "~/.gradle/caches/modules-2/files-2.1",
+  "~/.gradle/wrapper/dists",
+  "~/.m2/repository",
+  "~/.pub-cache",
+  "~/.cache/JetBrains",
+  "~/.config/Code/Cache",
+  "~/.config/Code/CachedData",
+  "~/.config/Code/logs",
+  "~/.config/Code/CachedExtensionVSIXs",
+]

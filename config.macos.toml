@@ -1,4 +1,4 @@
-# Default rosie configuration. Downloaded to seed a fresh user config.toml.
+# Default rosie configuration on macOS. Downloaded to seed a fresh user config.toml.
 # See docs/spec/safety.md#roots and docs/spec/cli.md#configuration.
 
 roots = [
@@ -21,7 +21,7 @@ roots = [
   "/Library/PrivilegedHelperTools",
   "/private/var/db/receipts",
 
-  # Tool cache folders named by the rosie pack (rules/*.toml), each the narrowest
+  # Tool cache folders named by the rosie pack (rules/macos/*.toml), each the narrowest
   # folder the pack cleans. Folders already under a root above are not repeated.
   "~/.cargo/registry",
   "~/.cargo/git",

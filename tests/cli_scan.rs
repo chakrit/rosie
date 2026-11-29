@@ -11,7 +11,7 @@ use pack_fixture::Canned;
 use rosie::cli::ExitStatus;
 use rosie::fs::{CommandOutput, Exit, Op, SystemTool};
 use rosie::packs::MONTH;
-use tarball::{TOP, Tarball};
+use tarball::{CONFIG, RULES, TOP, Tarball};
 
 /// How the plan listing starts for one node project at `~/src/app`
 /// (`docs/spec/plan.md#plan-listing`).
@@ -589,13 +589,13 @@ fn aggressive_cleans_the_aggressive_command_in_place_of_the_normal_one() {
 
 fn default_source() -> Vec<u8> {
     Tarball::github()
-        .dir(&format!("{TOP}/rules"))
+        .dir(&format!("{TOP}/{RULES}"))
         .file(
-            &format!("{TOP}/rules/node.toml"),
+            &format!("{TOP}/{RULES}/node.toml"),
             cli_fixture::NODE_RULE.as_bytes(),
         )
         .file(
-            &format!("{TOP}/config.toml"),
+            &format!("{TOP}/{CONFIG}"),
             format!("roots = [\"{HOME}\"]\n").as_bytes(),
         )
         .gzip()
@@ -648,12 +648,12 @@ fn a_first_run_pulls_the_default_pack_seeds_the_config_and_proceeds() {
 fn a_first_run_with_a_seeded_root_through_a_symlink_writes_the_config_and_can_be_fixed() {
     let seeded = format!("roots = [\"{HOME}\", \"~/.cargo/registry\"]\n");
     let source = Tarball::github()
-        .dir(&format!("{TOP}/rules"))
+        .dir(&format!("{TOP}/{RULES}"))
         .file(
-            &format!("{TOP}/rules/node.toml"),
+            &format!("{TOP}/{RULES}/node.toml"),
             cli_fixture::NODE_RULE.as_bytes(),
         )
-        .file(&format!("{TOP}/config.toml"), seeded.as_bytes())
+        .file(&format!("{TOP}/{CONFIG}"), seeded.as_bytes())
         .gzip();
     let sandbox = Sandbox::bare().with_net(Canned::serving(ROSIE_URL, source));
     sandbox

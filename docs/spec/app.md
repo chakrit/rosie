@@ -2,6 +2,8 @@
 
 Status: implemented.
 
+App modes (`clean app`, `clean orphans`) are not available on Linux. *(intended)*
+
 ## `rosie clean app <X.app>`
 
 Given an app bundle, rosie finds the files the app leaves behind (user preferences,

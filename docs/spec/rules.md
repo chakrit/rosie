@@ -120,12 +120,14 @@ Lua 5.4 ships in v1, through `mlua` with `vendored`, sandboxed with a read-only 
 - The `rosie` pack has two default rule sets, one per OS in the support matrix
   ([overview.md](overview.md#support-matrix)): `rules/macos/*.toml` and
   `rules/linux/*.toml` at the root of github.com/chakrit/rosie. Rosie pulls only the set
-  for the OS it runs on, and the pack is named `rosie` on every OS. *(intended; today the
-  pack is `rules/*.toml`)*
+  for the OS it runs on, and the pack is named `rosie` on every OS.
+- Every pack's archive is laid out the same way: rosie takes only `rules/<os>/*.toml`,
+  `<os>` being `macos` or `linux`. *(agent-inferred)*
 - In the `rosie` pack, JetBrains caches are aggressive-only.
 - Each OS has its own default config file at the root of github.com/chakrit/rosie,
-  downloaded and used to seed a fresh user config. *(intended; today one `config.toml`
-  serves every OS)*
+  downloaded and used to seed a fresh user config.
+- The default config files are `config.macos.toml` and `config.linux.toml`.
+  *(agent-inferred)*
 - `rosie rules pull [<source>]` takes a GitHub `owner/repo` and downloads the pack as a
   tarball over HTTPS; git is not needed. Unpacking follows
   [safety.md](safety.md#rosies-own-data).

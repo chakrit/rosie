@@ -1,0 +1,12 @@
+# Swift Package Manager.
+# Source: docs/vendor/dev-tool-artifacts.md#swift-package-manager-swiftpm,
+# docs/vendor/linux-dev-tool-paths.md
+
+[rules.swiftpm-cache]
+strategy = "tool"
+cmd = "swift package purge-cache"
+
+[rules.swiftpm-build]
+strategy = "marker"
+target = ".build"
+marker = ["Package.swift"]

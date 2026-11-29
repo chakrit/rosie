@@ -603,8 +603,16 @@ mod tests {
     }
 
     #[test]
-    fn edits_of_the_shipped_default_keep_its_comments_and_tilde_entries() {
-        let default_text = include_str!("../../config.toml");
+    fn edits_of_the_shipped_defaults_keep_their_comments_and_tilde_entries() {
+        for default_text in [
+            include_str!("../../config.macos.toml"),
+            include_str!("../../config.linux.toml"),
+        ] {
+            edit_keeping_comments_and_tilde_entries(default_text);
+        }
+    }
+
+    fn edit_keeping_comments_and_tilde_entries(default_text: &str) {
         let fake = FakeBackend::new();
         fake.add_dir("/Users/me/code");
         let ctx = ctx(&fake);

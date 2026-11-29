@@ -3,7 +3,9 @@ use std::path::PathBuf;
 
 use thiserror::Error;
 
+use super::archive;
 use super::source::Source;
+use crate::os::Os;
 use crate::{fs, name, rules};
 
 #[derive(Debug, Error)]
@@ -42,13 +44,13 @@ pub enum Error {
     #[error("the pack archive unpacks to more than {limit} bytes")]
     UnpackedTooLarge { limit: u64 },
 
-    #[error("the pack archive has no rules/*.toml files")]
+    #[error("the pack archive has no rules/{}/*.toml files", Os::CURRENT.label())]
     NoRules,
 
-    #[error("the pack archive has no config.toml at its root")]
+    #[error("the pack archive has no {} at its root", archive::config_file_name())]
     NoConfig,
 
-    #[error("the default config.toml is not UTF-8 text")]
+    #[error("the default {} is not UTF-8 text", archive::config_file_name())]
     ConfigNotText,
 
     #[error("the pack's rules are invalid: {0}")]

@@ -14,13 +14,14 @@ use tar::{Entry, EntryType};
 
 use super::error::{Error, Refusal};
 use super::source::Source;
+use crate::os::Os;
 use crate::rules;
 
 const RULES_FOLDER: &str = "rules";
 pub(super) const RULE_EXTENSION: &str = "toml";
-const CONFIG_FILE: &str = "config.toml";
 
-/// The unpacked archive: the files of its `rules/` folder and its root `config.toml`.
+/// The unpacked archive: the files of its `rules/<os>/` folder and its root
+/// `config.<os>.toml`, for the OS rosie runs on (`docs/spec/rules.md#packs`).
 #[derive(Debug)]
 pub struct Archive {
     rules: Vec<RuleFile>,
@@ -99,7 +100,7 @@ impl Archive {
         })
     }
 
-    /// The root `config.toml`, used to seed a fresh user config.
+    /// The root `config.<os>.toml`, used to seed a fresh user config.
     pub fn config(&self) -> Result<&str, Error> {
         let bytes = self.config.as_deref().ok_or(Error::NoConfig)?;
         std::str::from_utf8(bytes).map_err(|_| Error::ConfigNotText)
@@ -148,7 +149,9 @@ impl RuleFile {
 
     /// Where the file sat in the archive, below its top folder.
     pub fn archive_path(&self) -> PathBuf {
-        Path::new(RULES_FOLDER).join(&self.name)
+        Path::new(RULES_FOLDER)
+            .join(Os::CURRENT.label())
+            .join(&self.name)
     }
 }
 
@@ -287,17 +290,25 @@ fn plain_parts(path: &Path) -> Result<Vec<&OsStr>, Error> {
         .collect()
 }
 
+/// Only the current OS's rule set and config are taken; every other OS's files are
+/// unused.
 fn place_of(inside: &[&OsStr]) -> Place {
     match inside {
-        [file] if *file == CONFIG_FILE => Place::Config,
-        [folder, file]
+        [file] if *file == config_file_name().as_str() => Place::Config,
+        [folder, os, file]
             if *folder == RULES_FOLDER
+                && *os == Os::CURRENT.label()
                 && Path::new(file).extension() == Some(OsStr::new(RULE_EXTENSION)) =>
         {
             Place::Rule(file.to_os_string())
         }
         _ => Place::Unused,
     }
+}
+
+/// `config.<os>.toml`, the default config at the archive's root.
+pub(super) fn config_file_name() -> String {
+    format!("config.{}.{RULE_EXTENSION}", Os::CURRENT.label())
 }
 
 fn read_limited<R: Read>(entry: &mut Entry<'_, R>, path: PathBuf) -> Result<Vec<u8>, Error> {
@@ -325,15 +336,16 @@ mod tests {
 
     const TOP: &str = "top";
 
-    /// A gzipped tarball holding one `rules/filler-N.toml` entry per size in `sizes`,
-    /// each exactly that many content bytes.
+    /// A gzipped tarball holding one `rules/<os>/filler-N.toml` entry per size in
+    /// `sizes`, each exactly that many content bytes.
     fn gzip_with_rule_sizes(sizes: &[u64]) -> Vec<u8> {
+        let rules = format!("{TOP}/rules/{}", Os::CURRENT.label());
         let mut builder = Builder::new(Vec::new());
         append_dir(&mut builder, TOP);
-        append_dir(&mut builder, &format!("{TOP}/rules"));
+        append_dir(&mut builder, &rules);
         for (index, size) in sizes.iter().enumerate() {
             let body = vec![b'#'; *size as usize];
-            let path = format!("{TOP}/rules/filler-{index}.toml");
+            let path = format!("{rules}/filler-{index}.toml");
             append_file(&mut builder, &path, &body);
         }
 

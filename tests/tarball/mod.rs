@@ -13,6 +13,17 @@ use tar::{Builder, EntryType, Header};
 /// The top folder GitHub puts every entry under.
 pub const TOP: &str = "rosie-0123abc";
 
+/// The rule set and default config of the OS the tests run on
+/// (`docs/spec/rules.md#packs`).
+#[cfg(target_os = "macos")]
+pub const RULES: &str = "rules/macos";
+#[cfg(target_os = "macos")]
+pub const CONFIG: &str = "config.macos.toml";
+#[cfg(target_os = "linux")]
+pub const RULES: &str = "rules/linux";
+#[cfg(target_os = "linux")]
+pub const CONFIG: &str = "config.linux.toml";
+
 pub struct Tarball {
     builder: Builder<Vec<u8>>,
 }
@@ -36,13 +47,16 @@ impl Tarball {
         }
     }
 
-    /// A pack archive with the given `rules/` files and a root `config.toml`.
+    /// A pack archive with the given files in the current OS's rule set and its root
+    /// config.
     pub fn pack(rules: &[(&str, &str)]) -> Self {
-        let with_folders = Tarball::github().dir(&format!("{TOP}/rules"));
+        let with_folders = Tarball::github()
+            .dir(&format!("{TOP}/rules"))
+            .dir(&format!("{TOP}/{RULES}"));
         let with_rules = rules.iter().fold(with_folders, |tarball, (name, body)| {
-            tarball.file(&format!("{TOP}/rules/{name}"), body.as_bytes())
+            tarball.file(&format!("{TOP}/{RULES}/{name}"), body.as_bytes())
         });
-        with_rules.file(&format!("{TOP}/config.toml"), b"roots = []\n")
+        with_rules.file(&format!("{TOP}/{CONFIG}"), b"roots = []\n")
     }
 
     pub fn dir(self, path: &str) -> Self {

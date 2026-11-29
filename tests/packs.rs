@@ -15,7 +15,7 @@ use pack_fixture::{
 use rosie::name;
 use rosie::packs::{self, Error, FirstRun, Installed, MONTH, RemovePack, Source, Store};
 use rosie::rules::{self, table};
-use tarball::{TOP, Tarball};
+use tarball::{RULES, TOP, Tarball};
 
 // pull
 
@@ -98,7 +98,7 @@ fn a_refused_tarball_leaves_the_installed_pack_and_the_home_untouched() {
     .expect("first pull");
     let evil = Tarball::pack(&[("node.toml", "# replaced")])
         .file("/Users/me/.zshrc", b"pwned")
-        .file(&format!("{TOP}/rules/../../../../.zshrc"), b"pwned")
+        .file(&format!("{TOP}/{RULES}/../../../../.zshrc"), b"pwned")
         .gzip();
 
     let result = packs::pull(
@@ -143,7 +143,7 @@ fn pull_refuses_rule_files_the_volume_folds_into_one_name() {
     );
 
     assert!(
-        matches!(&result, Err(Error::Duplicate { path }) if path == Path::new("rules/OK.toml")),
+        matches!(&result, Err(Error::Duplicate { path }) if *path == Path::new(RULES).join("OK.toml")),
         "got {result:?}"
     );
     assert_eq!(listing(&fake, ROSIE_PACK), vec![".pulled", "node.toml"]);

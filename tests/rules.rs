@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use rosie::fs::fake::{FakeBackend, USER_UID};
 use rosie::fs::{Bounds, Cleanup, DirEntry, FileKind, FsContext, FsOp, Op, Paths, Roots};
 use rosie::name::{self, Pattern, RuleId};
+use rosie::os::Os;
 use rosie::packs::{SettlePacks, Store};
 use rosie::rules::{Candidate, Error, LuaSandbox, RuleLayers, RuleSet, Shape, Source, table};
 use rosie::tier::{Tier, Twin};
@@ -723,21 +724,30 @@ fn narrowing_by_a_pattern_no_rule_matches_is_an_error_naming_it() {
 
 // the built-in pack
 
+/// `docs/spec/rules.md#packs`: the `rosie` pack has one rule set per OS in the support
+/// matrix, each loading as the pack `rosie`.
 #[test]
-fn loads_the_repository_rule_pack() {
-    let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("rules");
-    let fake = FakeBackend::new();
-    let entries = std::fs::read_dir(&pack).expect("rules/ lists");
-    for entry in entries {
-        let path = entry.expect("entry").path();
-        let contents = std::fs::read(&path).expect("rule file reads");
-        let name = path.file_name().expect("file name");
-        fake.add_file(Path::new(ROSIE_PACK).join(name), contents);
+fn loads_every_rule_set_of_the_repository_rule_pack() {
+    for os in Os::ALL {
+        let set = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("rules")
+            .join(os.label());
+        let fake = FakeBackend::new();
+        let entries = std::fs::read_dir(&set).expect("the OS's rule set lists");
+        for entry in entries {
+            let path = entry.expect("entry").path();
+            let contents = std::fs::read(&path).expect("rule file reads");
+            let name = path.file_name().expect("file name");
+            fake.add_file(Path::new(ROSIE_PACK).join(name), contents);
+        }
+
+        let rules = loaded(&fake);
+
+        assert!(rules.iter().all(|rule| rule.id().pack.as_str() == "rosie"));
+        assert!(
+            !rules.targeting(OsStr::new("node_modules")).is_empty(),
+            "{}",
+            os.label()
+        );
     }
-
-    let rules = loaded(&fake);
-
-    assert!(!rules.is_empty());
-    assert!(rules.iter().all(|rule| rule.id().pack.as_str() == "rosie"));
-    assert!(!rules.targeting(OsStr::new("node_modules")).is_empty());
 }

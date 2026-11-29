@@ -6,9 +6,10 @@ mod tarball;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use rosie::os::Os;
 use rosie::packs::{Archive, Error, Refusal};
 use tar::EntryType;
-use tarball::{TOP, Tarball};
+use tarball::{CONFIG, RULES, TOP, Tarball};
 
 fn rule_names(archive: &Archive) -> Vec<&OsStr> {
     archive.rules().iter().map(|rule| rule.name()).collect()
@@ -27,9 +28,9 @@ fn takes_the_rules_folder_files_and_the_root_config() {
         .file(&format!("{TOP}/README.md"), b"# rosie")
         .dir(&format!("{TOP}/src"))
         .file(&format!("{TOP}/src/main.rs"), b"fn main() {}")
-        .file(&format!("{TOP}/rules/notes.md"), b"not a rule file")
-        .dir(&format!("{TOP}/rules/nested"))
-        .file(&format!("{TOP}/rules/nested/deep.toml"), b"[rules.c]\n")
+        .file(&format!("{TOP}/{RULES}/notes.md"), b"not a rule file")
+        .dir(&format!("{TOP}/{RULES}/nested"))
+        .file(&format!("{TOP}/{RULES}/nested/deep.toml"), b"[rules.c]\n")
         .gzip();
 
     let archive = Archive::parse(&gz).expect("well-formed pack");
@@ -49,6 +50,54 @@ fn takes_the_rules_folder_files_and_the_root_config() {
     assert_eq!(archive.config().expect("root config"), "roots = []\n");
 }
 
+/// `docs/spec/rules.md#packs`: rosie pulls only the rule set and default config for the
+/// OS it runs on.
+#[test]
+fn takes_only_the_rule_set_and_config_of_the_os_it_runs_on() {
+    let gz = Tarball::github()
+        .dir(&format!("{TOP}/rules"))
+        .dir(&format!("{TOP}/rules/macos"))
+        .file(&format!("{TOP}/rules/macos/xcode.toml"), b"[rules.a]\n")
+        .dir(&format!("{TOP}/rules/linux"))
+        .file(&format!("{TOP}/rules/linux/apt.toml"), b"[rules.b]\n")
+        .file(&format!("{TOP}/rules/flat.toml"), b"[rules.c]\n")
+        .file(&format!("{TOP}/config.macos.toml"), b"# macos\n")
+        .file(&format!("{TOP}/config.linux.toml"), b"# linux\n")
+        .file(&format!("{TOP}/config.toml"), b"# any\n")
+        .gzip();
+
+    let archive = Archive::parse(&gz).expect("well-formed pack");
+
+    let (rule, config) = match Os::CURRENT {
+        Os::MacOs => ("xcode.toml", "# macos\n"),
+        Os::Linux => ("apt.toml", "# linux\n"),
+    };
+    assert_eq!(rule_names(&archive), vec![OsStr::new(rule)]);
+    assert_eq!(archive.config().expect("this OS's config"), config);
+}
+
+#[test]
+fn refuses_a_pack_with_no_rule_set_for_the_os_it_runs_on() {
+    let flat = Tarball::github()
+        .dir(&format!("{TOP}/rules"))
+        .file(&format!("{TOP}/rules/node.toml"), b"[rules.a]\n")
+        .file(&format!("{TOP}/{CONFIG}"), b"roots = []\n")
+        .gzip();
+    let other_os = match Os::CURRENT {
+        Os::MacOs => "linux",
+        Os::Linux => "macos",
+    };
+    let elsewhere = Tarball::github()
+        .dir(&format!("{TOP}/rules/{other_os}"))
+        .file(&format!("{TOP}/rules/{other_os}/node.toml"), b"[rules.a]\n")
+        .gzip();
+
+    for gz in [flat, elsewhere] {
+        let result = Archive::parse(&gz);
+        assert!(matches!(result, Err(Error::NoRules)), "got {result:?}");
+    }
+}
+
 #[test]
 fn refuses_an_absolute_entry() {
     let gz = Tarball::pack(&[("node.toml", "")])
@@ -64,7 +113,7 @@ fn refuses_an_absolute_entry() {
 #[test]
 fn refuses_a_parent_folder_entry() {
     let gz = Tarball::pack(&[("node.toml", "")])
-        .file(&format!("{TOP}/rules/../../../.zshrc"), b"pwned")
+        .file(&format!("{TOP}/{RULES}/../../../.zshrc"), b"pwned")
         .gzip();
 
     let (_, refusal) = refusal_of(Archive::parse(&gz));
@@ -75,7 +124,7 @@ fn refuses_a_parent_folder_entry() {
 #[test]
 fn refuses_a_symlink_anywhere_in_the_archive() {
     let in_rules = Tarball::pack(&[("node.toml", "")])
-        .symlink(&format!("{TOP}/rules/evil.toml"), "../../.zshrc")
+        .symlink(&format!("{TOP}/{RULES}/evil.toml"), "../../.zshrc")
         .gzip();
     let elsewhere = Tarball::pack(&[("node.toml", "")])
         .symlink(&format!("{TOP}/docs/link"), "target")
@@ -90,20 +139,20 @@ fn refuses_a_symlink_anywhere_in_the_archive() {
 #[test]
 fn refuses_a_symlink_followed_by_a_file_written_through_it() {
     let gz = Tarball::github()
-        .symlink(&format!("{TOP}/rules"), "../../../../.ssh")
-        .file(&format!("{TOP}/rules/authorized_keys.toml"), b"pwned")
+        .symlink(&format!("{TOP}/{RULES}"), "../../../../.ssh")
+        .file(&format!("{TOP}/{RULES}/authorized_keys.toml"), b"pwned")
         .gzip();
 
     let (path, refusal) = refusal_of(Archive::parse(&gz));
 
     assert_eq!(refusal, Refusal::Symlink);
-    assert_eq!(path, PathBuf::from(format!("{TOP}/rules")));
+    assert_eq!(path, PathBuf::from(format!("{TOP}/{RULES}")));
 }
 
 #[test]
 fn refuses_a_hardlink() {
     let gz = Tarball::pack(&[("node.toml", "")])
-        .hardlink(&format!("{TOP}/rules/evil.toml"), "etc/passwd")
+        .hardlink(&format!("{TOP}/{RULES}/evil.toml"), "etc/passwd")
         .gzip();
 
     let (_, refusal) = refusal_of(Archive::parse(&gz));
@@ -121,7 +170,7 @@ fn refuses_device_nodes_and_other_special_entries() {
 
     for (kind, expected) in cases {
         let gz = Tarball::pack(&[("node.toml", "")])
-            .entry(kind, &format!("{TOP}/rules/dev.toml"), b"")
+            .entry(kind, &format!("{TOP}/{RULES}/dev.toml"), b"")
             .gzip();
 
         let (_, refusal) = refusal_of(Archive::parse(&gz));
@@ -160,7 +209,7 @@ fn refuses_a_rule_file_listed_twice() {
 fn refuses_a_rule_file_too_large_to_be_a_rule_file() {
     let huge = vec![b'#'; Archive::FILE_LIMIT as usize + 1];
     let gz = Tarball::pack(&[("node.toml", "")])
-        .file(&format!("{TOP}/rules/huge.toml"), &huge)
+        .file(&format!("{TOP}/{RULES}/huge.toml"), &huge)
         .gzip();
 
     let result = Archive::parse(&gz);
@@ -174,7 +223,7 @@ fn refuses_a_rule_file_too_large_to_be_a_rule_file() {
 #[test]
 fn refuses_an_archive_without_rules() {
     let gz = Tarball::github()
-        .file(&format!("{TOP}/config.toml"), b"roots = []\n")
+        .file(&format!("{TOP}/{CONFIG}"), b"roots = []\n")
         .gzip();
 
     let result = Archive::parse(&gz);
@@ -185,8 +234,8 @@ fn refuses_an_archive_without_rules() {
 #[test]
 fn reports_a_missing_config() {
     let gz = Tarball::github()
-        .dir(&format!("{TOP}/rules"))
-        .file(&format!("{TOP}/rules/node.toml"), b"")
+        .dir(&format!("{TOP}/{RULES}"))
+        .file(&format!("{TOP}/{RULES}/node.toml"), b"")
         .gzip();
 
     let archive = Archive::parse(&gz).expect("a pack without a config is still a pack");

@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
 use super::backend::{
-    Argv, Backend, CommandOutput, DirEntry, Exit, Metadata, SystemTool, VersionFormat,
-    VersionSource,
+    Argv, Backend, CommandOutput, DirEntry, Exit, Metadata, OwnVersion, SystemTool,
+    VersionFormat, VersionSource,
 };
 use crate::os::Os;
 
@@ -89,11 +89,7 @@ impl<B: Backend> VersionCheck<B> {
         state.tools.push(tool.path());
 
         let warning = match source {
-            VersionSource::Own {
-                args,
-                format,
-                tested,
-            } => self.own_warning(tool, args, format, tested),
+            VersionSource::Own(own) => self.own_warning(tool, own),
             VersionSource::MacOs => self.macos_warning(&mut state, tool),
             VersionSource::IsMacOs => None,
         };
@@ -101,13 +97,12 @@ impl<B: Backend> VersionCheck<B> {
         state.warnings.extend(warning);
     }
 
-    fn own_warning(
-        &self,
-        tool: SystemTool,
-        args: &[&str],
-        format: VersionFormat,
-        tested: &'static str,
-    ) -> Option<UntestedVersion> {
+    fn own_warning(&self, tool: SystemTool, own: OwnVersion) -> Option<UntestedVersion> {
+        let OwnVersion {
+            args,
+            format,
+            tested,
+        } = own;
         let argv = args.iter().fold(tool.argv(), |argv, arg| argv.arg(*arg));
         match self.read_version(&argv.into(), |text| format.read(text)) {
             Read::Found(found) if found == tested => None,

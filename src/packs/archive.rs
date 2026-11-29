@@ -19,6 +19,7 @@ use crate::rules;
 
 const RULES_FOLDER: &str = "rules";
 pub(super) const RULE_EXTENSION: &str = "toml";
+const CONFIG_EXTENSION: &str = "toml";
 
 /// The unpacked archive: the files of its `rules/<os>/` folder and its root
 /// `config.<os>.toml`, for the OS rosie runs on (`docs/spec/rules.md#packs`).
@@ -308,7 +309,7 @@ fn place_of(inside: &[&OsStr]) -> Place {
 
 /// `config.<os>.toml`, the default config at the archive's root.
 pub(super) fn config_file_name() -> String {
-    format!("config.{}.{RULE_EXTENSION}", Os::CURRENT.label())
+    format!("config.{}.{CONFIG_EXTENSION}", Os::CURRENT.label())
 }
 
 fn read_limited<R: Read>(entry: &mut Entry<'_, R>, path: PathBuf) -> Result<Vec<u8>, Error> {

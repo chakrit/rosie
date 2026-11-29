@@ -239,7 +239,7 @@ impl<'a, B: Backend + Sync, N: Network, C: Console> Session<'a, B, N, C> {
         }
     }
 
-        fn pick_app(&mut self, ctx: &FsContext<&'a B>, verb: Verb) -> Result<PathBuf, Error> {
+    fn pick_app(&mut self, ctx: &FsContext<&'a B>, verb: Verb) -> Result<PathBuf, Error> {
         let picker = self.picker(&app_usage(verb))?;
         let apps = apps::picker_apps(ctx)?;
         self.pick(picker, PickKind::App, app_options(apps))

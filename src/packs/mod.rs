@@ -47,7 +47,7 @@ pub enum FirstRun {
 /// What [`seed_config`] downloaded.
 #[derive(Debug)]
 pub struct Seed {
-    /// The default source's root `config.toml`.
+    /// The default source's root `config.<os>.toml`.
     pub config: String,
     pub first_run: FirstRun,
 }
@@ -86,7 +86,7 @@ pub fn first_run<B: Backend, N: Network>(
 }
 
 /// Downloads the default source once for a fresh user config: returns its root
-/// `config.toml`, and installs its pack from the same download when no pack is
+/// `config.<os>.toml`, and installs its pack from the same download when no pack is
 /// installed, as [`first_run`] would.
 pub fn seed_config<B: Backend, N: Network>(
     store: &Store<B>,

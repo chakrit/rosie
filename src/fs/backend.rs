@@ -262,18 +262,19 @@ impl std::fmt::Display for Argv {
 pub struct SystemTool {
     path: &'static str,
     macos: VersionSource,
-    linux: Option<VersionSource>,
+    /// On Linux every tool rosie runs reports its own version.
+    linux: Option<OwnVersion>,
 }
 
 impl SystemTool {
     pub const BASH: SystemTool = SystemTool::at(
         "/bin/bash",
-        VersionSource::Own {
+        VersionSource::Own(OwnVersion {
             args: &["--version"],
             format: VersionFormat::Bash,
             tested: "3.2.57",
-        },
-        Some(VersionSource::Own {
+        }),
+        Some(OwnVersion {
             args: &["--version"],
             format: VersionFormat::Bash,
             tested: "5.2.37",
@@ -282,7 +283,7 @@ impl SystemTool {
     pub const ID: SystemTool = SystemTool::at(
         "/usr/bin/id",
         VersionSource::MacOs,
-        Some(VersionSource::Own {
+        Some(OwnVersion {
             args: &["--version"],
             format: VersionFormat::Id,
             tested: "9.7",
@@ -290,19 +291,19 @@ impl SystemTool {
     );
     pub const LAUNCHCTL: SystemTool = SystemTool::macos_only(
         "/bin/launchctl",
-        VersionSource::Own {
+        VersionSource::Own(OwnVersion {
             args: &["version"],
             format: VersionFormat::Launchctl,
             tested: "7.0.0",
-        },
+        }),
     );
     pub const LSOF: SystemTool = SystemTool::macos_only(
         "/usr/sbin/lsof",
-        VersionSource::Own {
+        VersionSource::Own(OwnVersion {
             args: &["-v"],
             format: VersionFormat::Lsof,
             tested: "4.91",
-        },
+        }),
     );
     pub const PKGUTIL: SystemTool =
         SystemTool::macos_only("/usr/sbin/pkgutil", VersionSource::MacOs);
@@ -310,7 +311,7 @@ impl SystemTool {
     pub const PS: SystemTool = SystemTool::at(
         "/bin/ps",
         VersionSource::MacOs,
-        Some(VersionSource::Own {
+        Some(OwnVersion {
             args: &["-V"],
             format: VersionFormat::Procps,
             tested: "4.0.4",
@@ -318,12 +319,12 @@ impl SystemTool {
     );
     pub const SUDO: SystemTool = SystemTool::at(
         "/usr/bin/sudo",
-        VersionSource::Own {
+        VersionSource::Own(OwnVersion {
             args: &["-V"],
             format: VersionFormat::Sudo,
             tested: "1.9.17p2",
-        },
-        Some(VersionSource::Own {
+        }),
+        Some(OwnVersion {
             args: &["-V"],
             format: VersionFormat::Sudo,
             tested: "1.9.16p2",
@@ -347,7 +348,7 @@ impl SystemTool {
     const fn at(
         path: &'static str,
         macos: VersionSource,
-        linux: Option<VersionSource>,
+        linux: Option<OwnVersion>,
     ) -> SystemTool {
         assert!(
             matches!(path.as_bytes(), [b'/', ..]),
@@ -376,7 +377,7 @@ impl SystemTool {
     pub fn version(self, os: Os) -> Option<VersionSource> {
         match os {
             Os::MacOs => Some(self.macos),
-            Os::Linux => self.linux,
+            Os::Linux => self.linux.map(VersionSource::Own),
         }
     }
 
@@ -389,16 +390,19 @@ impl SystemTool {
 /// Where a system tool's version is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VersionSource {
-    /// The tool reports its own version when run with `args`.
-    Own {
-        args: &'static [&'static str],
-        format: VersionFormat,
-        tested: &'static str,
-    },
+    Own(OwnVersion),
     /// The tool reports no version; the macOS version stands for it.
     MacOs,
     /// The tool that reports the macOS version.
     IsMacOs,
+}
+
+/// The tool reports its own version when run with `args`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OwnVersion {
+    pub args: &'static [&'static str],
+    pub format: VersionFormat,
+    pub tested: &'static str,
 }
 
 /// How a tool's own version output reads.

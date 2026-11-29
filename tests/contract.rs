@@ -10,8 +10,8 @@ use std::path::Path;
 
 use common::{Harness, RealHarness, contract, empty_bounds, error_kind, sorted_names};
 use rosie::fs::{
-    Backend, Bounds, Cleanup, DirEntry, EnterLinks, Error, FileKind, FsContext, FsOp, Paths,
-    RealBackend, Roots, Rosie, UserInput,
+    Backend, Bounds, Cleanup, DirEntry, ELOOP, EnterLinks, Error, FileKind, FsContext, FsOp,
+    Paths, RealBackend, Roots, Rosie, UserInput,
 };
 
 contract!(
@@ -397,12 +397,6 @@ fn removing_a_folder_as_a_file_is_refused(h: &impl Harness) {
         FileKind::Dir
     );
 }
-
-/// `ELOOP`. Its `ErrorKind` is not nameable on stable Rust.
-#[cfg(target_os = "macos")]
-const ELOOP: i32 = 62;
-#[cfg(target_os = "linux")]
-const ELOOP: i32 = 40;
 
 fn a_symlink_loop_fails_to_resolve(h: &impl Harness) {
     let backend = h.backend();

@@ -7,10 +7,10 @@
 //! report word: `in use`, `skipped`, or `no rule`.
 //!
 //! On macOS, an `.app` bundle the walk claims nothing at or above, and skips only as a
-//! closed bundle, is judged instead from the plan [`apps::scan_app`] makes for it, as `rosie
-//! scan app` would plan it; a process running from it makes it `in use`, any other
-//! refusal of the bundle, or a bundle that cannot be read, makes it `skipped` with the
-//! error's text, and any other error of that scan fails `check` as it fails `scan`.
+//! closed bundle, is judged instead from the plan [`apps::scan_app`] makes for it, as
+//! `rosie scan app` would plan it; a process running from it makes it `in use`, any
+//! other refusal of the bundle, or a bundle that cannot be read, makes it `skipped` with
+//! the error's text, and any other error of that scan fails `check` as it fails `scan`.
 
 use std::path::{Path, PathBuf};
 

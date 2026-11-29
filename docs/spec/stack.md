@@ -6,7 +6,7 @@ Status: implemented.
 - Targets follow the support matrix ([overview.md](overview.md#support-matrix)): macOS
   on Apple Silicon (`aarch64-apple-darwin`), and Linux (`x86_64-unknown-linux-gnu`).
   *(agent-inferred: the Linux triple is the one built for ga42)*
-- Rosie must compile everywhere.
+- Rosie compiles for the OSes in the support matrix.
 - User-facing configuration is TOML.
 - No ObjC bindings and no FFI, beyond the deliberate picks `mlua` and
   `security-framework` (via native-tls). Do not add FFI crates or invent new FFI. No

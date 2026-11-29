@@ -117,11 +117,15 @@ Lua 5.4 ships in v1, through `mlua` with `vendored`, sandboxed with a read-only 
 - A pack is a folder of `*.toml` rule files. The pack name is the repository name.
 - The `rosie` pack lives in the public repository github.com/chakrit/rosie and is the
   CLI's default source.
-- The `rosie` pack is `rules/*.toml` at the root of github.com/chakrit/rosie; the
-  built-in rules live there.
+- The `rosie` pack has two default rule sets, one per OS in the support matrix
+  ([overview.md](overview.md#support-matrix)): `rules/macos/*.toml` and
+  `rules/linux/*.toml` at the root of github.com/chakrit/rosie. Rosie pulls only the set
+  for the OS it runs on, and the pack is named `rosie` on every OS. *(intended; today the
+  pack is `rules/*.toml`)*
 - In the `rosie` pack, JetBrains caches are aggressive-only.
-- A default config file, `config.toml`, at the root of github.com/chakrit/rosie is
-  downloaded and used to seed a fresh user config.
+- Each OS has its own default config file at the root of github.com/chakrit/rosie,
+  downloaded and used to seed a fresh user config. *(intended; today one `config.toml`
+  serves every OS)*
 - `rosie rules pull [<source>]` takes a GitHub `owner/repo` and downloads the pack as a
   tarball over HTTPS; git is not needed. Unpacking follows
   [safety.md](safety.md#rosies-own-data).

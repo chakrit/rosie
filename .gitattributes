@@ -1,0 +1,3 @@
+# GitHub archives, the pack download rosie pulls, leave these out: rosie refuses an
+# archive holding a symlink (docs/spec/safety.md#rosies-own-data).
+CLAUDE.md export-ignore

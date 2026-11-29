@@ -1,6 +1,4 @@
-# Docker. Raw deletion of the VM disk image is unsafe by design; always prune via the
-# Docker CLI. OrbStack and Colima/Lima are left out: their cleanup needs a per-instance
-# profile name that a fixed cmd can't carry.
+# Docker. Always prune via the Docker CLI so the daemon's own records stay in sync.
 # Source: docs/vendor/dev-tool-artifacts.md#docker-desktop-container-runtimes
 
 [rules.docker]

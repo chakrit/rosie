@@ -2,7 +2,7 @@
 
 Status: implemented.
 
-App modes (`clean app`, `clean orphans`) are not available on Linux.
+App modes are not available on Linux.
 
 ## `rosie clean app <X.app>`
 

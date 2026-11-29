@@ -57,6 +57,8 @@ On macOS:
 | `/usr/sbin/pkgutil` | macOS, `sw_vers -productVersion` | macOS 26.6.2 |
 | `/usr/bin/id`       | macOS, `sw_vers -productVersion` | macOS 26.6.2 |
 
+- `/usr/bin/id` is checked by the macOS version. *(agent-inferred)*
+
 On Linux, every tool reports its own version; the tested versions are Debian 13's.
 *(agent-inferred)*
 
@@ -70,9 +72,10 @@ On Linux, every tool reports its own version; the tested versions are Debian 13'
 - `lsof`, `launchctl`, `plutil`, `pkgutil`, and `sw_vers` are macOS tools; rosie does not
   check them on Linux. *(agent-inferred)*
 
+On every OS:
+
 - A version that cannot be read draws a warning too. *(agent-inferred)*
 - A tool rule's `shell` other than `/bin/bash` is not version-checked.
-- `/usr/bin/id` is checked by the macOS version. *(agent-inferred)*
 - A version matches only when equal to the tested one; newer or older warns.
   *(agent-inferred)*
 - Warnings print when the command finishes, in the elevated child too.
@@ -234,7 +237,8 @@ off:
   Linux from every process's executable file mappings in `/proc/<pid>/maps`. Each
   reported path is matched against item paths, component by component.
 - On Linux, a process whose maps cannot be read because it ended or belongs to another
-  user is passed over. Any other read failure fails the snapshot. *(agent-inferred)*
+  user is passed over. Any other read failure, or a `/proc` that is not mounted, fails
+  the snapshot. *(agent-inferred)*
 - The snapshot is taken once per context. A context is made per scan and per run, so a
   run's user part and its after-elevation part share one snapshot; the elevated child
   takes its own as root. *(agent-inferred)*

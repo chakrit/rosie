@@ -6,8 +6,8 @@
 //! an entry, or lies inside one, takes the plan's status word; any other takes a scan
 //! report word: `in use`, `skipped`, or `no rule`.
 //!
-//! An `.app` bundle the walk claims nothing at or above, and skips only as a closed
-//! bundle, is judged instead from the plan [`apps::scan_app`] makes for it, as `rosie
+//! On macOS, an `.app` bundle the walk claims nothing at or above, and skips only as a
+//! closed bundle, is judged instead from the plan [`apps::scan_app`] makes for it, as `rosie
 //! scan app` would plan it; a process running from it makes it `in use`, any other
 //! refusal of the bundle, or a bundle that cannot be read, makes it `skipped` with the
 //! error's text, and any other error of that scan fails `check` as it fails `scan`.
@@ -24,6 +24,7 @@ use super::{Error, ExitStatus};
 use crate::apps::{self, AppScanner};
 use crate::fs::{self, Backend, EnterLinks, FsOp, UserInput};
 use crate::hint::{Command, Hint, hints_text};
+use crate::os::Os;
 use crate::output::Palette;
 use crate::packs::Network;
 use crate::plan::{Counted, Delete, PlanStats, SkipReason, StatusKind};
@@ -41,7 +42,12 @@ impl<'a, B: Backend + Sync, N: Network, C: Console> Session<'a, B, N, C> {
         // The settings `rosie scan app` runs with under the same flags.
         let app_mode = args.flags.settings(config.walk);
         let scanner = self.rule_scanner(&config, app_mode, &args.rules)?;
-        let app_scanner = AppScanner::new(scanner.ctx());
+        // App modes are not available on Linux (`docs/spec/app.md`), so a bundle keeps
+        // the walk's verdict there.
+        let app_scanner = match self.os() {
+            Os::MacOs => Some(AppScanner::new(scanner.ctx())),
+            Os::Linux => None,
+        };
 
         let mut lines = Vec::new();
         for typed in &args.paths {
@@ -50,7 +56,7 @@ impl<'a, B: Backend + Sync, N: Network, C: Console> Session<'a, B, N, C> {
             let scanned = scanner.path(&typed, &progress);
             progress.finish()?;
             let line = match scanned {
-                Ok(scanned) => self.judged(&scanned, &app_scanner, app_mode)?,
+                Ok(scanned) => self.judged(&scanned, app_scanner.as_ref(), app_mode)?,
                 Err(scan::Error::Missing { path }) => Line {
                     word: Word::NoRule,
                     path: self.tilde().path(&path),
@@ -75,12 +81,12 @@ impl<'a, B: Backend + Sync, N: Network, C: Console> Session<'a, B, N, C> {
         Ok(ExitStatus::failed_if(!cleaned))
     }
 
-    /// The line for a scanned path, from app mode when the walk leaves the path to it;
-    /// the scan's problems go to stderr as `scan` prints them.
+    /// The line for a scanned path, from app mode when the walk leaves the path to it and
+    /// app modes are available; the scan's problems go to stderr as `scan` prints them.
     fn judged(
         &mut self,
         scanned: &PathScan,
-        app_scanner: &AppScanner<&'a B>,
+        app_scanner: Option<&AppScanner<&'a B>>,
         app_mode: Settings,
     ) -> Result<Line, Error> {
         for problem in &scanned.scan.problems {
@@ -90,11 +96,12 @@ impl<'a, B: Backend + Sync, N: Network, C: Console> Session<'a, B, N, C> {
         let path = &scanned.path;
         let verdict = scanned.scan.verdict(path);
         let shown = self.tilde();
-        if !leaves_to_app_mode(&verdict, path) {
-            return Ok(line(&verdict, path, &shown));
+        match app_scanner {
+            Some(apps) if leaves_to_app_mode(&verdict, path) => {
+                self.app_line(apps, path, app_mode, &verdict)
+            }
+            _ => Ok(line(&verdict, path, &shown)),
         }
-
-        self.app_line(app_scanner, path, app_mode, &verdict)
     }
 
     /// The line for the `.app` at `path` from the plan `rosie scan app` makes for it:

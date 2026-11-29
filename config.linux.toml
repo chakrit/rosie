@@ -2,8 +2,8 @@
 # See docs/spec/safety.md#roots and docs/spec/cli.md#configuration.
 
 roots = [
-  # Tool cache folders named by the rosie pack (rules/linux/*.toml), each the narrowest
-  # folder the pack cleans.
+  # Tool cache folders named by the rosie pack (rules/linux/*.toml): each a folder the
+  # pack cleans, or the nearest parent of several.
   # Source: docs/vendor/linux-dev-tool-paths.md
   "~/.cargo/registry",
   "~/.cargo/git",

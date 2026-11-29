@@ -261,18 +261,18 @@ impl std::fmt::Display for Argv {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SystemTool {
     path: &'static str,
-    macos: Option<VersionSource>,
+    macos: VersionSource,
     linux: Option<VersionSource>,
 }
 
 impl SystemTool {
     pub const BASH: SystemTool = SystemTool::at(
         "/bin/bash",
-        Some(VersionSource::Own {
+        VersionSource::Own {
             args: &["--version"],
             format: VersionFormat::Bash,
             tested: "3.2.57",
-        }),
+        },
         Some(VersionSource::Own {
             args: &["--version"],
             format: VersionFormat::Bash,
@@ -281,10 +281,10 @@ impl SystemTool {
     );
     pub const ID: SystemTool = SystemTool::at(
         "/usr/bin/id",
-        Some(VersionSource::MacOs),
+        VersionSource::MacOs,
         Some(VersionSource::Own {
             args: &["--version"],
-            format: VersionFormat::Coreutils,
+            format: VersionFormat::Id,
             tested: "9.7",
         }),
     );
@@ -309,7 +309,7 @@ impl SystemTool {
     pub const PLUTIL: SystemTool = SystemTool::macos_only("/usr/bin/plutil", VersionSource::MacOs);
     pub const PS: SystemTool = SystemTool::at(
         "/bin/ps",
-        Some(VersionSource::MacOs),
+        VersionSource::MacOs,
         Some(VersionSource::Own {
             args: &["-V"],
             format: VersionFormat::Procps,
@@ -318,11 +318,11 @@ impl SystemTool {
     );
     pub const SUDO: SystemTool = SystemTool::at(
         "/usr/bin/sudo",
-        Some(VersionSource::Own {
+        VersionSource::Own {
             args: &["-V"],
             format: VersionFormat::Sudo,
             tested: "1.9.17p2",
-        }),
+        },
         Some(VersionSource::Own {
             args: &["-V"],
             format: VersionFormat::Sudo,
@@ -346,7 +346,7 @@ impl SystemTool {
 
     const fn at(
         path: &'static str,
-        macos: Option<VersionSource>,
+        macos: VersionSource,
         linux: Option<VersionSource>,
     ) -> SystemTool {
         assert!(
@@ -357,7 +357,7 @@ impl SystemTool {
     }
 
     const fn macos_only(path: &'static str, macos: VersionSource) -> SystemTool {
-        SystemTool::at(path, Some(macos), None)
+        SystemTool::at(path, macos, None)
     }
 
     /// The system tool a program path names, if it names one.
@@ -375,7 +375,7 @@ impl SystemTool {
     /// there.
     pub fn version(self, os: Os) -> Option<VersionSource> {
         match os {
-            Os::MacOs => self.macos,
+            Os::MacOs => Some(self.macos),
             Os::Linux => self.linux,
         }
     }
@@ -407,7 +407,7 @@ pub enum VersionFormat {
     /// `GNU bash, version 3.2.57(1)-release …`
     Bash,
     /// `id (GNU coreutils) 9.7`
-    Coreutils,
+    Id,
     /// `Darwin Bootstrapper Version 7.0.0: …`
     Launchctl,
     /// `lsof version information:` then `    revision: 4.91`

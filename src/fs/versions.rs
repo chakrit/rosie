@@ -208,7 +208,7 @@ impl VersionFormat {
     pub fn read(self, text: &str) -> Option<&str> {
         let found = match self {
             VersionFormat::Bash => after_in_first_line(text, "GNU bash, version ", '('),
-            VersionFormat::Coreutils => after_in_first_line(text, "id (GNU coreutils) ", '\n'),
+            VersionFormat::Id => after_in_first_line(text, "id (GNU coreutils) ", '\n'),
             VersionFormat::Launchctl => {
                 after_in_first_line(text, "Darwin Bootstrapper Version ", ':')
             }

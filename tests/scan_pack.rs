@@ -162,6 +162,11 @@ fn the_linux_rule_set_takes_the_xdg_cache_paths() {
     fake.add_file("/Users/me/.npm/_cacache/index", "x");
     fake.add_file("/Users/me/.cache/pip/http/x", "x");
     fake.add_file("/Users/me/.cache/yarn/v6/x", "x");
+    fake.add_file("/Users/me/.cache/pypoetry/cache/repositories/x", "x");
+    fake.add_file("/Users/me/.cache/pypoetry/artifacts/x", "x");
+    fake.add_file("/Users/me/.cache/pypoetry/virtualenvs/env/x", "x");
+    fake.add_file("/Users/me/.config/Code/CachedData/x", "x");
+    fake.add_file("/Users/me/.config/Code/User/settings.json", "{}");
     fake.add_file("/Users/me/Library/Caches/pip/http/x", "x");
 
     let scan = caches(&fake);
@@ -170,7 +175,10 @@ fn the_linux_rule_set_takes_the_xdg_cache_paths() {
         paths(&scan),
         [
             "/Users/me/.cache/pip",
+            "/Users/me/.cache/pypoetry/artifacts",
+            "/Users/me/.cache/pypoetry/cache",
             "/Users/me/.cache/yarn",
+            "/Users/me/.config/Code/CachedData",
             "/Users/me/.npm",
         ]
     );

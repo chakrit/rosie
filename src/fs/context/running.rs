@@ -8,10 +8,11 @@
 
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
+use std::io::{self, ErrorKind};
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
-use crate::fs::backend::{SystemArgv, SystemTool};
+use crate::fs::backend::{Backend, FileKind, Metadata, SystemArgv, SystemTool};
 
 /// `lsof -nP -d txt -F pn`: program text and mapped files only, as `p<pid>` and
 /// `n<path>` fields, with no name or port lookups.
@@ -26,15 +27,74 @@ pub fn running_argv() -> SystemArgv {
 }
 
 /// The folder whose numbered entries are the running processes on Linux.
-pub(super) const PROC: &str = "/proc";
+const PROC: &str = "/proc";
+
+/// `ESRCH`: the process ended while its maps were read.
+const ESRCH: i32 = 3;
+
+/// The running programs on Linux, from the maps of every process `/proc` lists. A
+/// process that ended since the listing, or another user's whose maps `user_uid` may not
+/// read, is passed over (`docs/spec/safety.md#running-processes`); any other failure,
+/// `/proc` not mounted included, fails the snapshot.
+pub(super) fn read_proc<B: Backend>(backend: &B, user_uid: u32) -> Result<Running, String> {
+    let proc = Path::new(PROC);
+    let mounted = matches!(
+        backend.lstat(&proc.join("self")),
+        Ok(Metadata {
+            kind: FileKind::Symlink,
+            ..
+        })
+    );
+    if !mounted {
+        return Err(format!("{} is not a mounted proc filesystem", proc.display()));
+    }
+
+    let entries = backend
+        .read_dir(proc)
+        .map_err(|error| format!("cannot list {}: {error}", proc.display()))?;
+    let pids = entries.iter().filter_map(|entry| pid_of(&entry.name));
+    let maps: Vec<(u32, Vec<u8>)> = pids
+        .map(|pid| read_maps(backend, pid, user_uid).map(|text| (pid, text)))
+        .collect::<Result<_, _>>()?;
+
+    Running::parse_maps(maps.iter().map(|(pid, text)| (*pid, text.as_slice())))
+}
+
+fn read_maps<B: Backend>(backend: &B, pid: u32, user_uid: u32) -> Result<Vec<u8>, String> {
+    let path = maps_path(pid);
+    match backend.read_file(&path) {
+        Ok(text) => Ok(text),
+        Err(error) if passed_over(backend, pid, user_uid, &error) => Ok(Vec::new()),
+        Err(error) => Err(format!("cannot read {}: {error}", path.display())),
+    }
+}
+
+/// Whether a failed read of a process's maps means the process ended, or belongs to
+/// another user. A denied read of one of the user's own processes, such as a
+/// non-dumpable agent, is not passed over.
+fn passed_over<B: Backend>(backend: &B, pid: u32, user_uid: u32, error: &io::Error) -> bool {
+    match error.kind() {
+        ErrorKind::NotFound => true,
+        ErrorKind::PermissionDenied => match backend.lstat(&process_dir(pid)) {
+            Ok(process) => process.uid != user_uid,
+            Err(gone) => gone.kind() == ErrorKind::NotFound,
+        },
+        _ => error.raw_os_error() == Some(ESRCH),
+    }
+}
+
+/// The `/proc` folder of one process, owned by the process's user.
+fn process_dir(pid: u32) -> PathBuf {
+    Path::new(PROC).join(pid.to_string())
+}
 
 /// The file listing one Linux process's memory mappings.
-pub(super) fn maps_path(pid: u32) -> PathBuf {
-    Path::new(PROC).join(pid.to_string()).join("maps")
+fn maps_path(pid: u32) -> PathBuf {
+    process_dir(pid).join("maps")
 }
 
 /// The pid a `/proc` entry names, if it names a process.
-pub(super) fn pid_of(name: &OsStr) -> Option<u32> {
+fn pid_of(name: &OsStr) -> Option<u32> {
     let text = name.to_str()?;
     match text.bytes().all(|byte| byte.is_ascii_digit()) {
         true => text.parse().ok(),
@@ -137,8 +197,27 @@ impl<'l> Mapping<'l> {
     /// The file mapped, when it is mapped executable.
     fn program(&self) -> Option<PathBuf> {
         let executable = self.perms[2] == b'x' && self.path.first() == Some(&b'/');
-        executable.then(|| PathBuf::from(OsStr::from_bytes(self.path)))
+        executable.then(|| PathBuf::from(OsStr::from_bytes(&unescape_newlines(self.path))))
     }
+}
+
+/// The kernel writes a newline inside a mapped path as `\012`.
+fn unescape_newlines(path: &[u8]) -> Vec<u8> {
+    let mut unescaped = Vec::with_capacity(path.len());
+    let mut at = 0;
+    while at < path.len() {
+        match path[at..].starts_with(b"\\012") {
+            true => {
+                unescaped.push(b'\n');
+                at += 4;
+            }
+            false => {
+                unescaped.push(path[at]);
+                at += 1;
+            }
+        }
+    }
+    unescaped
 }
 
 fn unreadable_maps(pid: u32, line: &[u8]) -> String {
@@ -222,6 +301,15 @@ mod tests {
         assert_eq!(program("/usr/bin/bash"), Some(4242));
         assert_eq!(program("/opt/My App"), Some(4242));
         assert_eq!(program("/usr/lib/locale"), None);
+    }
+
+    #[test]
+    fn reads_a_newline_the_kernel_escaped_in_a_mapped_path() {
+        let maps = "1-2 r-xp 00000000 08:01 7 /opt/two\\012lines/bin/app\n";
+
+        let running = Running::parse_maps([(9, maps.as_bytes())]).expect("maps parse");
+
+        assert!(running.inside(Path::new("/opt/two\nlines")).is_some());
     }
 
     #[test]

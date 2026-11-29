@@ -16,7 +16,7 @@ mod lexical;
 mod removal;
 mod running;
 
-use std::io::{self, ErrorKind};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -362,7 +362,7 @@ impl<B: Backend> FsContext<B> {
     fn read_running(&self) -> Result<Running, String> {
         match self.backend.os() {
             Os::MacOs => self.read_running_lsof(),
-            Os::Linux => self.read_running_proc(),
+            Os::Linux => running::read_proc(&self.backend, self.user_uid),
         }
     }
 
@@ -373,33 +373,6 @@ impl<B: Backend> FsContext<B> {
         Running::parse_lsof(&stdout)
     }
 
-    /// Reads the maps of every process `/proc` lists. A process that ended since the
-    /// listing, or whose maps this user may not read (another user's, unless rosie runs
-    /// as root), maps nothing rosie can see.
-    fn read_running_proc(&self) -> Result<Running, String> {
-        let proc = Path::new(running::PROC);
-        let entries = self
-            .backend
-            .read_dir(proc)
-            .map_err(|error| format!("cannot list {}: {error}", proc.display()))?;
-
-        let pids = entries.iter().filter_map(|entry| running::pid_of(&entry.name));
-        let maps: Vec<(u32, Vec<u8>)> = pids
-            .map(|pid| self.read_maps(pid).map(|text| (pid, text)))
-            .collect::<Result<_, _>>()?;
-
-        Running::parse_maps(maps.iter().map(|(pid, text)| (*pid, text.as_slice())))
-    }
-
-    fn read_maps(&self, pid: u32) -> Result<Vec<u8>, String> {
-        let path = running::maps_path(pid);
-        match self.backend.read_file(&path) {
-            Ok(text) => Ok(text),
-            Err(error) if hidden_process(&error) => Ok(Vec::new()),
-            Err(error) => Err(format!("cannot read {}: {error}", path.display())),
-        }
-    }
-
     /// Attaches the operation and path to a backend error.
     fn io<T>(&self, op: Op, path: &Path, result: io::Result<T>) -> Result<T, Error> {
         result.map_err(|source| Error::Io {
@@ -408,16 +381,6 @@ impl<B: Backend> FsContext<B> {
             source,
         })
     }
-}
-
-/// `ESRCH`: the process ended while its maps were read.
-const ESRCH: i32 = 3;
-
-/// A read of a process's maps that failed because the process is gone or not this
-/// user's to inspect.
-fn hidden_process(error: &io::Error) -> bool {
-    matches!(error.kind(), ErrorKind::NotFound | ErrorKind::PermissionDenied)
-        || error.raw_os_error() == Some(ESRCH)
 }
 
 #[cfg(test)]

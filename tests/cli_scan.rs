@@ -914,8 +914,11 @@ fn on_linux_app_modes_are_refused() {
         &["scan", "orphans"][..],
         &["scan", "app", "Foo"],
         &["scan", "Foo.app"],
+        &["clean", "orphans"],
+        &["clean", "app", "Foo"],
+        &["Foo.app"],
     ] {
-        let ran = sandbox.run(args);
+        let ran = sandbox.run_with(Script::terminal(), args);
 
         ran.assert_status(ExitStatus::Usage);
         assert!(

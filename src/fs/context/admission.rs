@@ -150,8 +150,8 @@ mod tests {
             "55d0d-55d0e r-xp 00001000 08:01 1312 /home/me/.cargo/bin/tool\n",
         );
         fake.add_file("/proc/77/maps", "55d0d-55d0e r-xp 00001000 08:01 9 /usr/bin/sh\n");
+        fake.chown("/proc/77", ROOT_UID);
         fake.fail_on("/proc/77/maps", Op::ReadFile, ErrorKind::PermissionDenied);
-        fake.add_dir("/proc/self");
         let ctx = ctx(&fake, &["/home/me/.cargo"]);
 
         let result = ctx.admit_delete(Path::new("/home/me/.cargo/bin"));
@@ -160,6 +160,41 @@ mod tests {
             matches!(&result, Err(Error::Running { pid: 4242, program, .. })
                 if program == Path::new("/home/me/.cargo/bin/tool")),
             "expected a running refusal, got {result:?}"
+        );
+    }
+
+    /// A process of the user's own whose maps are denied, such as a non-dumpable agent,
+    /// could run from the item, so it is not passed over.
+    #[test]
+    fn on_linux_refuses_every_delete_when_an_own_process_maps_are_denied() {
+        let fake = FakeBackend::new();
+        fake.run_on_linux();
+        fake.add_file("/home/me/code/app/target/out", "x");
+        fake.add_file("/proc/4242/maps", "");
+        fake.fail_on("/proc/4242/maps", Op::ReadFile, ErrorKind::PermissionDenied);
+        let ctx = ctx(&fake, &["/home/me/code"]);
+
+        let result = ctx.admit_delete(Path::new("/home/me/code/app/target"));
+
+        assert!(
+            matches!(&result, Err(Error::RunningUnknown { reason }) if reason.contains("/proc/4242/maps")),
+            "expected the running check to fail, got {result:?}"
+        );
+    }
+
+    #[test]
+    fn on_linux_refuses_every_delete_when_proc_is_not_mounted() {
+        let fake = FakeBackend::new();
+        fake.run_on_linux();
+        fake.add_file("/home/me/code/app/target/out", "x");
+        fake.remove_file(Path::new("/proc/self")).expect("unmount the fake /proc");
+        let ctx = ctx(&fake, &["/home/me/code"]);
+
+        let result = ctx.admit_delete(Path::new("/home/me/code/app/target"));
+
+        assert!(
+            matches!(&result, Err(Error::RunningUnknown { reason }) if reason.contains("not a mounted proc")),
+            "expected the running check to fail, got {result:?}"
         );
     }
 

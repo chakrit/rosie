@@ -167,10 +167,10 @@ impl FakeBackend {
     }
 
     /// Makes the fake a Linux machine: its tools answer the versions rosie was tested
-    /// with on Linux, and `/proc` lists no process. A new fake is a Mac.
+    /// with on Linux, and a mounted `/proc` lists no process. A new fake is a Mac.
     pub fn run_on_linux(&self) {
         self.lock().os = Os::Linux;
-        self.add_dir("/proc");
+        self.add_symlink("/proc/self", "1");
         let answers = [
             (
                 SystemTool::BASH.argv().arg("--version"),

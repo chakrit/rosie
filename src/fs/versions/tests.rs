@@ -61,7 +61,7 @@ fn reads_each_tools_own_version_output() {
             Some("4.0.4"),
         ),
         (
-            VersionFormat::Coreutils,
+            VersionFormat::Id,
             "id (GNU coreutils) 9.7\nCopyright (C) 2025 Free Software Foundation, Inc.\n",
             Some("9.7"),
         ),

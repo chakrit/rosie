@@ -928,3 +928,20 @@ fn on_linux_app_modes_are_refused() {
         );
     }
 }
+
+/// An app mode on Linux is refused before rosie downloads or writes anything for it.
+#[test]
+fn on_linux_an_app_mode_is_refused_before_the_first_run_setup() {
+    let sandbox = Sandbox::bare();
+    sandbox.fake.run_on_linux();
+
+    let ran = sandbox.run(&["scan", "orphans"]);
+
+    ran.assert_status(ExitStatus::Usage);
+    assert!(
+        ran.stderr.contains("app modes are not available on Linux"),
+        "{}",
+        ran.stderr
+    );
+    assert!(!sandbox.fake.exists(CONFIG_FILE));
+}

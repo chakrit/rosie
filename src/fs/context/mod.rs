@@ -24,7 +24,7 @@ use super::backend::{Argv, Backend, CommandOutput, DirEntry, Exit, Metadata, Sys
 use super::error::{Error, Op};
 use super::paths::Paths;
 use crate::os::Os;
-use running::Running;
+use running::{ProcSnapshot, Running};
 
 pub use lexical::resolve_dots;
 pub use running::running_argv;
@@ -362,7 +362,11 @@ impl<B: Backend> FsContext<B> {
     fn read_running(&self) -> Result<Running, String> {
         match self.backend.os() {
             Os::MacOs => self.read_running_lsof(),
-            Os::Linux => running::read_proc(&self.backend, self.user_uid),
+            Os::Linux => ProcSnapshot {
+                backend: &self.backend,
+                user_uid: self.user_uid,
+            }
+            .read(),
         }
     }
 

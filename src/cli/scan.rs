@@ -81,8 +81,9 @@ impl<'a, B: Backend + Sync, N: Network, C: Console> Session<'a, B, N, C> {
             false => Format::Toml,
         };
         let format = args.format.or(by_terminal)?;
-        let config = self.config()?;
         let (mode, folder) = args.target.resolve(Verb::Scan)?;
+        self.require_available(&mode)?;
+        let config = self.config()?;
 
         let scan = self
             .find(&config, &mode, Verb::Scan)
@@ -118,6 +119,7 @@ impl<'a, B: Backend + Sync, N: Network, C: Console> Session<'a, B, N, C> {
         if !self.console.terminals().interactive() {
             return Err(Error::NeedsTerminal);
         }
+        self.require_available(&mode)?;
 
         let config = self.config()?;
         let scan = self
@@ -205,7 +207,6 @@ impl<'a, B: Backend + Sync, N: Network, C: Console> Session<'a, B, N, C> {
                 Ok(self.with_progress(|progress| scanner.caches(progress))??)
             }
             Mode::App { app, .. } => {
-                self.require_app_modes()?;
                 let ctx = self.roots_ctx(config)?;
                 let bundle = match app {
                     Some(AppArg::Path(given)) => {
@@ -223,17 +224,21 @@ impl<'a, B: Backend + Sync, N: Network, C: Console> Session<'a, B, N, C> {
                 })??)
             }
             Mode::Orphans { .. } => {
-                self.require_app_modes()?;
                 let ctx = self.roots_ctx(config)?;
                 Ok(self.with_progress(|progress| apps::scan_orphans(&ctx, &settings, progress))??)
             }
         }
     }
 
-    fn require_app_modes(&self) -> Result<(), Error> {
-        match self.app_modes_available() {
-            true => Ok(()),
-            false => Err(Error::AppModesUnavailable),
+    /// Refuses a mode this machine's OS does not run, before anything is loaded for it.
+    fn require_available(&self, mode: &Mode) -> Result<(), Error> {
+        let app_mode = match mode {
+            Mode::Tree(_) | Mode::Caches { .. } => false,
+            Mode::App { .. } | Mode::Orphans { .. } => true,
+        };
+        match app_mode && !self.app_modes_available() {
+            true => Err(Error::AppModesUnavailable),
+            false => Ok(()),
         }
     }
 

@@ -26,79 +26,62 @@ pub fn running_argv() -> SystemArgv {
         .arg("pn")
 }
 
-/// The folder whose numbered entries are the running processes on Linux.
-const PROC: &str = "/proc";
+/// The running programs on Linux, from the maps of every process `/proc` lists, read as
+/// `user_uid`. A process that ended since the listing, or another user's whose maps may
+/// not be read, is passed over (`docs/spec/safety.md#running-processes`); any other
+/// failure, `/proc` not mounted included, fails the snapshot.
+pub(super) struct ProcSnapshot<'b, B: Backend> {
+    pub(super) backend: &'b B,
+    pub(super) user_uid: u32,
+}
 
-/// `ESRCH`: the process ended while its maps were read.
-const ESRCH: i32 = 3;
+impl<B: Backend> ProcSnapshot<'_, B> {
+    pub(super) fn read(&self) -> Result<Running, String> {
+        let proc = Path::new(PROC);
+        let mounted = matches!(
+            self.backend.lstat(&proc.join("self")),
+            Ok(Metadata {
+                kind: FileKind::Symlink,
+                ..
+            })
+        );
+        if !mounted {
+            return Err(format!("{} is not a mounted proc filesystem", proc.display()));
+        }
 
-/// The running programs on Linux, from the maps of every process `/proc` lists. A
-/// process that ended since the listing, or another user's whose maps `user_uid` may not
-/// read, is passed over (`docs/spec/safety.md#running-processes`); any other failure,
-/// `/proc` not mounted included, fails the snapshot.
-pub(super) fn read_proc<B: Backend>(backend: &B, user_uid: u32) -> Result<Running, String> {
-    let proc = Path::new(PROC);
-    let mounted = matches!(
-        backend.lstat(&proc.join("self")),
-        Ok(Metadata {
-            kind: FileKind::Symlink,
-            ..
-        })
-    );
-    if !mounted {
-        return Err(format!("{} is not a mounted proc filesystem", proc.display()));
+        let entries = self
+            .backend
+            .read_dir(proc)
+            .map_err(|error| format!("cannot list {}: {error}", proc.display()))?;
+        let pids = entries.iter().filter_map(|entry| pid_of(&entry.name));
+        let maps: Vec<(u32, Vec<u8>)> = pids
+            .map(|pid| self.maps(pid).map(|text| (pid, text)))
+            .collect::<Result<_, _>>()?;
+
+        Running::parse_maps(maps.iter().map(|(pid, text)| (*pid, text.as_slice())))
     }
 
-    let entries = backend
-        .read_dir(proc)
-        .map_err(|error| format!("cannot list {}: {error}", proc.display()))?;
-    let pids = entries.iter().filter_map(|entry| pid_of(&entry.name));
-    let maps: Vec<(u32, Vec<u8>)> = pids
-        .map(|pid| read_maps(backend, pid, user_uid).map(|text| (pid, text)))
-        .collect::<Result<_, _>>()?;
-
-    Running::parse_maps(maps.iter().map(|(pid, text)| (*pid, text.as_slice())))
-}
-
-fn read_maps<B: Backend>(backend: &B, pid: u32, user_uid: u32) -> Result<Vec<u8>, String> {
-    let path = maps_path(pid);
-    match backend.read_file(&path) {
-        Ok(text) => Ok(text),
-        Err(error) if passed_over(backend, pid, user_uid, &error) => Ok(Vec::new()),
-        Err(error) => Err(format!("cannot read {}: {error}", path.display())),
+    fn maps(&self, pid: u32) -> Result<Vec<u8>, String> {
+        let path = maps_path(pid);
+        match self.backend.read_file(&path) {
+            Ok(text) => Ok(text),
+            Err(error) if self.passed_over(pid, &error) => Ok(Vec::new()),
+            Err(error) => Err(format!("cannot read {}: {error}", path.display())),
+        }
     }
-}
 
-/// Whether a failed read of a process's maps means the process ended, or belongs to
-/// another user. A denied read of one of the user's own processes, such as a
-/// non-dumpable agent, is not passed over.
-fn passed_over<B: Backend>(backend: &B, pid: u32, user_uid: u32, error: &io::Error) -> bool {
-    match error.kind() {
-        ErrorKind::NotFound => true,
-        ErrorKind::PermissionDenied => match backend.lstat(&process_dir(pid)) {
-            Ok(process) => process.uid != user_uid,
-            Err(gone) => gone.kind() == ErrorKind::NotFound,
-        },
-        _ => error.raw_os_error() == Some(ESRCH),
-    }
-}
-
-/// The `/proc` folder of one process, owned by the process's user.
-fn process_dir(pid: u32) -> PathBuf {
-    Path::new(PROC).join(pid.to_string())
-}
-
-/// The file listing one Linux process's memory mappings.
-fn maps_path(pid: u32) -> PathBuf {
-    process_dir(pid).join("maps")
-}
-
-/// The pid a `/proc` entry names, if it names a process.
-fn pid_of(name: &OsStr) -> Option<u32> {
-    let text = name.to_str()?;
-    match text.bytes().all(|byte| byte.is_ascii_digit()) {
-        true => text.parse().ok(),
-        false => None,
+    /// Whether a failed read of a process's maps means the process ended, or belongs to
+    /// another user. A denied read of one of the user's own processes, such as a
+    /// non-dumpable agent, is not passed over.
+    fn passed_over(&self, pid: u32, error: &io::Error) -> bool {
+        match error.kind() {
+            ErrorKind::NotFound => true,
+            ErrorKind::PermissionDenied => self.backend.lstat(&process_dir(pid)).map_or_else(
+                |gone| gone.kind() == ErrorKind::NotFound,
+                |process| process.uid != self.user_uid,
+            ),
+            _ => error.raw_os_error() == Some(ESRCH),
+        }
     }
 }
 
@@ -130,12 +113,12 @@ impl Running {
                 Some((b'f', _)) => {}
                 Some((b'n', path)) => {
                     let Some(pid) = pid else {
-                        return Err(unreadable(line));
+                        return Err(unreadable_lsof(line));
                     };
                     let path = PathBuf::from(OsStr::from_bytes(path));
                     programs.entry(path).or_insert(pid);
                 }
-                Some(_) => return Err(unreadable(line)),
+                Some(_) => return Err(unreadable_lsof(line)),
             }
         }
         Ok(Running { programs })
@@ -172,6 +155,35 @@ impl Running {
     }
 }
 
+// reading /proc
+
+/// The folder whose numbered entries are the running processes on Linux.
+const PROC: &str = "/proc";
+
+/// `ESRCH`: the process ended while its maps were read.
+const ESRCH: i32 = 3;
+
+/// The `/proc` folder of one process, owned by the process's user.
+fn process_dir(pid: u32) -> PathBuf {
+    Path::new(PROC).join(pid.to_string())
+}
+
+/// The file listing one Linux process's memory mappings.
+fn maps_path(pid: u32) -> PathBuf {
+    process_dir(pid).join("maps")
+}
+
+/// The pid a `/proc` entry names, if it names a process.
+fn pid_of(name: &OsStr) -> Option<u32> {
+    let text = name.to_str()?;
+    match text.bytes().all(|byte| byte.is_ascii_digit()) {
+        true => text.parse().ok(),
+        false => None,
+    }
+}
+
+// parsing maps
+
 /// One line of a `maps` file: an address range, permissions, offset, device, and
 /// inode, each followed by one space, then the path, padded and possibly holding spaces.
 /// Anonymous and pseudo mappings (`[stack]`) name no file.
@@ -186,11 +198,15 @@ impl<'l> Mapping<'l> {
         let &[_, perms, _, _, inode, ref rest @ ..] = fields.as_slice() else {
             return None;
         };
-        let path = rest.first().copied().unwrap_or_default();
         let [_, _, execute, _] = *perms else {
             return None;
         };
-        (!inode.is_empty()).then(|| Mapping {
+        if inode.is_empty() {
+            return None;
+        }
+
+        let path = rest.first().copied().unwrap_or_default();
+        Some(Mapping {
             executable: execute == b'x',
             path: path.trim_ascii_start(),
         })
@@ -240,14 +256,16 @@ fn unreadable_maps(pid: u32, line: &[u8]) -> String {
     )
 }
 
+// parsing lsof
+
 fn parse_pid(digits: &[u8]) -> Result<u32, String> {
     std::str::from_utf8(digits)
         .ok()
         .and_then(|text| text.parse().ok())
-        .ok_or_else(|| unreadable(digits))
+        .ok_or_else(|| unreadable_lsof(digits))
 }
 
-fn unreadable(line: &[u8]) -> String {
+fn unreadable_lsof(line: &[u8]) -> String {
     format!(
         "cannot read `{}` output line {:?}",
         running_argv(),

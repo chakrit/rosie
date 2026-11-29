@@ -2,7 +2,6 @@
 
 use std::fs;
 use std::io::{self, BufRead as _, BufReader, Read, Write};
-use std::os::macos::fs::MetadataExt as _;
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
@@ -43,7 +42,7 @@ impl Backend for RealBackend {
             nlink: meta.nlink(),
             uid: meta.uid(),
             mode: meta.mode() & 0o7777,
-            flags: meta.st_flags(),
+            flags: bsd_flags(&meta),
         })
     }
 
@@ -197,6 +196,18 @@ fn joined(handle: ScopedJoinHandle<'_, io::Result<()>>) -> io::Result<()> {
 
 fn missing_pipe(name: &str) -> io::Error {
     io::Error::other(format!("the command's {name} was not piped"))
+}
+
+#[cfg(target_os = "macos")]
+fn bsd_flags(meta: &fs::Metadata) -> u32 {
+    use std::os::macos::fs::MetadataExt as _;
+    meta.st_flags()
+}
+
+/// Only macOS has BSD file flags; elsewhere no entry carries any.
+#[cfg(not(target_os = "macos"))]
+fn bsd_flags(_meta: &fs::Metadata) -> u32 {
+    0
 }
 
 fn kind_of(file_type: fs::FileType) -> FileKind {

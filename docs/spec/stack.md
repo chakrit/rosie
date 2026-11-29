@@ -4,6 +4,7 @@ Status: implemented.
 
 - Rust stable, pinned in `rust-toolchain.toml`; edition 2024.
 - Target: Apple Silicon (`aarch64-apple-darwin`), macOS 11 and later.
+- Rosie must compile everywhere.
 - User-facing configuration is TOML.
 - No ObjC bindings and no FFI, beyond the deliberate picks `mlua` and
   `security-framework` (via native-tls). Do not add FFI crates or invent new FFI. No

@@ -191,6 +191,8 @@ no rule   ~/Downloads/missing
   printed. `orphans` is not consulted. An `.app` refused other than for a running
   process, or unreadable, reads `skipped` with the error's text; one refused for lying
   outside the roots adds the roots hints. *(agent-inferred)*
+- On Linux, where app modes are not available, an `.app` path keeps the walk's verdict.
+  *(agent-inferred)*
 
 ## Management commands
 

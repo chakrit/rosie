@@ -199,9 +199,13 @@ impl<'a, B: Backend + Sync, N: Network, C: Console> Session<'a, B, N, C> {
         Store::new(&self.own, &self.env.paths.data_dir())
     }
 
-    /// The OS of the machine rosie acts on.
-    pub fn os(&self) -> Os {
-        self.backend.os()
+    /// Whether app modes run on the machine rosie acts on: they are not available on
+    /// Linux (`docs/spec/app.md`).
+    pub fn app_modes_available(&self) -> bool {
+        match self.backend.os() {
+            Os::MacOs => true,
+            Os::Linux => false,
+        }
     }
 
     // paths

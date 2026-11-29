@@ -152,7 +152,7 @@ impl Running {
             let lines = text.split(|&byte| byte == b'\n').filter(|line| !line.is_empty());
             for line in lines {
                 let mapping = Mapping::parse(line).ok_or_else(|| unreadable_maps(pid, line))?;
-                if let Some(path) = mapping.program() {
+                for path in mapping.programs() {
                     programs.entry(path).or_insert(pid);
                 }
             }
@@ -176,7 +176,7 @@ impl Running {
 /// inode, each followed by one space, then the path, padded and possibly holding spaces.
 /// Anonymous and pseudo mappings (`[stack]`) name no file.
 struct Mapping<'l> {
-    perms: &'l [u8],
+    executable: bool,
     path: &'l [u8],
 }
 
@@ -187,17 +187,29 @@ impl<'l> Mapping<'l> {
             return None;
         };
         let path = rest.first().copied().unwrap_or_default();
-        let well_formed = perms.len() == 4 && !inode.is_empty();
-        well_formed.then(|| Mapping {
-            perms,
+        let [_, _, execute, _] = *perms else {
+            return None;
+        };
+        (!inode.is_empty()).then(|| Mapping {
+            executable: execute == b'x',
             path: path.trim_ascii_start(),
         })
     }
 
-    /// The file mapped, when it is mapped executable.
-    fn program(&self) -> Option<PathBuf> {
-        let executable = self.perms[2] == b'x' && self.path.first() == Some(&b'/');
-        executable.then(|| PathBuf::from(OsStr::from_bytes(&unescape_newlines(self.path))))
+    /// The paths of the file mapped, when it is a file mapped executable: as written,
+    /// and with the kernel's `\012` read as a newline. The kernel does not escape a
+    /// backslash, so a path holding a literal `\012` reads either way; both are kept.
+    fn programs(&self) -> Vec<PathBuf> {
+        if !self.executable || self.path.first() != Some(&b'/') {
+            return Vec::new();
+        }
+
+        let raw = PathBuf::from(OsStr::from_bytes(self.path));
+        let unescaped = PathBuf::from(OsStr::from_bytes(&unescape_newlines(self.path)));
+        match raw == unescaped {
+            true => vec![raw],
+            false => vec![raw, unescaped],
+        }
     }
 }
 
@@ -310,6 +322,7 @@ mod tests {
         let running = Running::parse_maps([(9, maps.as_bytes())]).expect("maps parse");
 
         assert!(running.inside(Path::new("/opt/two\nlines")).is_some());
+        assert!(running.inside(Path::new("/opt/two\\012lines")).is_some());
     }
 
     #[test]

@@ -12,7 +12,6 @@ use super::{Error, ExitStatus};
 use crate::apps::{self, AppScanner};
 use crate::config::Config;
 use crate::fs::{Backend, EnterLinks, FileKind, FsContext, FsOp, UserInput};
-use crate::os::Os;
 use crate::output::Mark;
 use crate::packs::Network;
 use crate::plan::{ItemSize, Plan, PlanStats, Selection, Sides};
@@ -206,7 +205,7 @@ impl<'a, B: Backend + Sync, N: Network, C: Console> Session<'a, B, N, C> {
                 Ok(self.with_progress(|progress| scanner.caches(progress))??)
             }
             Mode::App { app, .. } => {
-                self.app_modes_available()?;
+                self.require_app_modes()?;
                 let ctx = self.roots_ctx(config)?;
                 let bundle = match app {
                     Some(AppArg::Path(given)) => {
@@ -224,18 +223,17 @@ impl<'a, B: Backend + Sync, N: Network, C: Console> Session<'a, B, N, C> {
                 })??)
             }
             Mode::Orphans { .. } => {
-                self.app_modes_available()?;
+                self.require_app_modes()?;
                 let ctx = self.roots_ctx(config)?;
                 Ok(self.with_progress(|progress| apps::scan_orphans(&ctx, &settings, progress))??)
             }
         }
     }
 
-    /// App modes run on macOS only (`docs/spec/app.md`).
-    fn app_modes_available(&self) -> Result<(), Error> {
-        match self.os() {
-            Os::MacOs => Ok(()),
-            Os::Linux => Err(Error::AppModesUnavailable),
+    fn require_app_modes(&self) -> Result<(), Error> {
+        match self.app_modes_available() {
+            true => Ok(()),
+            false => Err(Error::AppModesUnavailable),
         }
     }
 

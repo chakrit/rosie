@@ -24,7 +24,6 @@ use super::{Error, ExitStatus};
 use crate::apps::{self, AppScanner};
 use crate::fs::{self, Backend, EnterLinks, FsOp, UserInput};
 use crate::hint::{Command, Hint, hints_text};
-use crate::os::Os;
 use crate::output::Palette;
 use crate::packs::Network;
 use crate::plan::{Counted, Delete, PlanStats, SkipReason, StatusKind};
@@ -42,12 +41,10 @@ impl<'a, B: Backend + Sync, N: Network, C: Console> Session<'a, B, N, C> {
         // The settings `rosie scan app` runs with under the same flags.
         let app_mode = args.flags.settings(config.walk);
         let scanner = self.rule_scanner(&config, app_mode, &args.rules)?;
-        // App modes are not available on Linux (`docs/spec/app.md`), so a bundle keeps
-        // the walk's verdict there.
-        let app_scanner = match self.os() {
-            Os::MacOs => Some(AppScanner::new(scanner.ctx())),
-            Os::Linux => None,
-        };
+        // Where app modes are not available, a bundle keeps the walk's verdict.
+        let app_scanner = self
+            .app_modes_available()
+            .then(|| AppScanner::new(scanner.ctx()));
 
         let mut lines = Vec::new();
         for typed in &args.paths {
